@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Sentence Learning — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Verified ISL Grammar &amp; Sentences</span>
+            <h1 class="page-title" style="margin-top: 0.35rem;">ISL Sentence Learning</h1>
+            <p class="page-subtitle">Learn natural Indian Sign Language Topic-Comment &amp; SOV sentence structure—never word-for-word English.</p>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 1.5rem; align-items: start;">
+        <div class="card card-glow signer-stage-card">
+            <div class="card-header">
+                <div>
+                    <span class="badge badge-blue">Sign Language Avatar</span>
+                    <h2 class="card-title" id="sent-english" style="margin-top: 0.3rem;">What is your name?</h2>
+                </div>
+                <span id="sent-signer-caption" class="badge badge-purple">Demo</span>
+            </div>
+
+            <div id="sent-signer-canvas" class="avatar-stage"></div>
+            <div class="progress-track" style="margin-top: 0.45rem;"><div id="sent-signer-progress" class="progress-fill"></div></div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.8rem; flex-wrap: wrap;">
+                <span id="sent-signer-gloss" class="card-subtitle">ISL Gloss: HELLO FRIEND</span>
+                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                    <button type="button" id="sent-play-btn" class="btn btn-primary btn-sm">Play</button>
+                    <button type="button" id="sent-pause-btn" class="btn btn-secondary btn-sm">Pause</button>
+                    <button type="button" id="sent-replay-btn" class="btn btn-secondary btn-sm">Replay</button>
+                    <button type="button" id="sent-slow-btn" class="btn btn-secondary btn-sm">0.5x Slow</button>
+                    <button type="button" id="sent-fs-btn" class="btn btn-outline btn-sm">Fullscreen</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Verified ISL Equivalent &amp; Grammar</h2>
+                    <div class="card-subtitle" id="sent-diff">Beginner</div>
+                </div>
+                <button type="button" id="sent-complete-btn" class="btn btn-success btn-sm">Mark Learned</button>
+            </div>
+
+            <div class="speech-bubble" style="margin-bottom: 0.9rem;">
+                <div><strong>English:</strong> <span id="sent-eng-detail"></span></div>
+                <div style="margin-top: 0.3rem;"><strong>Verified ISL Gloss:</strong> <span id="sent-gloss-detail" style="color: var(--accent-blue); font-weight: 700;"></span></div>
+            </div>
+
+            <div style="margin-bottom: 0.85rem;">
+                <div style="font-weight: 600; font-size: 0.9rem; margin-bottom: 0.25rem;">Why ISL Signs It This Way (Grammar Note)</div>
+                <p id="sent-grammar-note" class="card-subtitle"></p>
+            </div>
+
+            <div style="margin-bottom: 0.9rem;">
+                <div style="font-weight: 600; font-size: 0.9rem; margin-bottom: 0.25rem;">Explanation &amp; Steps</div>
+                <p id="sent-explanation" style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.5rem;"></p>
+                <ol id="sent-steps" style="padding-left: 1.25rem; font-size: 0.88rem; color: var(--text-secondary); display: grid; gap: 0.3rem;"></ol>
+            </div>
+
+            <a id="sent-practice-link" href="/conversation" class="btn btn-primary btn-sm">Sign With AI Robot</a>
+        </div>
+    </div>
+
+    <div id="sent-list" class="grid-2"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const signer = new window.SignLanguageAvatar("sent-signer-canvas", {
+        captionId: "sent-signer-caption",
+        glossId: "sent-signer-gloss",
+        progressId: "sent-signer-progress",
+    });
+
+    let activeSent = null;
+
+    document.getElementById("sent-play-btn").addEventListener("click", () => signer.play());
+    document.getElementById("sent-pause-btn").addEventListener("click", () => signer.pause());
+    document.getElementById("sent-replay-btn").addEventListener("click", () => {
+        signer.setSpeed(1.0);
+        signer.replay();
+    });
+    document.getElementById("sent-slow-btn").addEventListener("click", () => {
+        signer.setSpeed(0.5);
+        signer.replay();
+    });
+    document.getElementById("sent-fs-btn").addEventListener("click", () => signer.toggleFullscreen());
+
+    function selectSentence(s) {
+        activeSent = s;
+        document.getElementById("sent-english").textContent = s.english_text;
+        document.getElementById("sent-diff").textContent = s.difficulty;
+        document.getElementById("sent-eng-detail").textContent = s.english_text;
+        document.getElementById("sent-gloss-detail").textContent = s.isl_gloss;
+        document.getElementById("sent-grammar-note").textContent = s.grammar_note;
+        document.getElementById("sent-explanation").textContent = s.explanation;
+        document.getElementById("sent-steps").innerHTML = s.steps.map((st) => `<li>${window.SignSpeak.escapeHtml(st)}</li>`).join("");
+        document.getElementById("sent-complete-btn").textContent = s.learned ? "Learned ✓" : "Mark Learned";
+        document.getElementById("sent-practice-link").href = `/conversation?prefill=${encodeURIComponent(s.english_text)}`;
+
+        signer.loadSign(s.sequence_keys && s.sequence_keys.length ? s.sequence_keys : s.animation_key, true);
+    }
+
+    document.getElementById("sent-complete-btn").addEventListener("click", async () => {
+        if (!activeSent) return;
+        await window.SignSpeak.apiFetch(`/api/sentences/${activeSent.id}/complete`, { method: "POST" });
+        window.SignSpeak.showToast("Sentence marked as learned!", "success");
+        loadSentences();
+    });
+
+    async function loadSentences() {
+        const res = await window.SignSpeak.apiFetch("/api/sentences");
+        const items = res.sentences || [];
+        const listEl = document.getElementById("sent-list");
+        listEl.innerHTML = items.map((s) => `
+            <div class="card card-interactive sent-card" data-id="${s.id}" style="cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                    <span class="badge badge-purple">${window.SignSpeak.escapeHtml(s.difficulty)}</span>
+                    ${s.learned ? '<span class="badge badge-success">Learned ✓</span>' : ""}
+                </div>
+                <h3 class="card-title">${window.SignSpeak.escapeHtml(s.english_text)}</h3>
+                <div style="color:var(--accent-blue); font-size:0.86rem; font-weight:600; margin-top:0.25rem;">
+                    ISL Gloss: ${window.SignSpeak.escapeHtml(s.isl_gloss)}
+                </div>
+            </div>
+        `).join("");
+
+        listEl.querySelectorAll(".sent-card").forEach((el) => {
+            el.addEventListener("click", () => {
+                const sid = Number(el.getAttribute("data-id"));
+                const found = items.find((x) => x.id === sid);
+                if (found) selectSentence(found);
+            });
+        });
+
+        if (!activeSent && items.length > 0) selectSentence(items[0]);
+        else if (activeSent) {
+            const refreshed = items.find((x) => x.id === activeSent.id);
+            if (refreshed) selectSentence(refreshed);
+        }
+    }
+
+    await loadSentences();
+});
+</script>
+{% endblock %}

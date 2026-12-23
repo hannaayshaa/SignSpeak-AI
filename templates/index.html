@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}SignSpeak AI — Real-Time Sign Language Recognition Using CNN{% endblock %}
+
+{% block public_content %}
+<section class="hero">
+    <div class="container hero-grid">
+        <div>
+            <span class="badge badge-purple">Deep Learning &bull; Computer Vision</span>
+            <h1 class="hero-title">
+                Real-Time <span class="gradient-text">Sign Language Recognition</span> Using CNN
+            </h1>
+            <p class="hero-desc">
+                SignSpeak AI captures live webcam gestures, isolates your hand region with MediaPipe &amp; OpenCV,
+                classifies alphabet signs (A&ndash;Z) using a trained Keras Convolutional Neural Network, and converts
+                recognized gestures into readable sentences stored securely in MySQL.
+            </p>
+            <div class="hero-actions">
+                {% if is_authenticated %}
+                <a href="{{ url_for('detection.detection_page') }}" class="btn btn-primary btn-lg">Start Live Detection</a>
+                <a href="{{ url_for('dashboard.dashboard_page') }}" class="btn btn-secondary btn-lg">Open Dashboard</a>
+                {% else %}
+                <a href="{{ url_for('auth.register_page') }}" class="btn btn-primary btn-lg">Create Free Account</a>
+                <a href="{{ url_for('auth.login_page') }}" class="btn btn-secondary btn-lg">Sign In</a>
+                {% endif %}
+            </div>
+            <div class="hero-meta">
+                <span>&#10003; 64&times;64 Hand Skeleton CNN</span>
+                <span>&#10003; 26 Classes (A&ndash;Z)</span>
+                <span>&#10003; Prediction Stabilization</span>
+                <span>&#10003; MySQL 8.0 History</span>
+            </div>
+        </div>
+
+        <div class="card card-glow">
+            <div class="card-header">
+                <div>
+                    <span class="badge badge-blue">Live Pipeline Preview</span>
+                    <h2 class="card-title" style="margin-top: 0.45rem;">End-to-End Recognition Flow</h2>
+                </div>
+                <span class="badge badge-success">.keras Ready</span>
+            </div>
+            <div style="display: grid; gap: 0.85rem;">
+                <div style="padding: 0.9rem; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-subtle);">
+                    <div style="font-weight: 700; font-size: 0.95rem;">1. Browser Webcam Capture</div>
+                    <div class="card-subtitle" style="font-size: 0.84rem;">Captures live video frames via WebRTC and streams frames to Flask REST APIs.</div>
+                </div>
+                <div style="padding: 0.9rem; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-subtle);">
+                    <div style="font-weight: 700; font-size: 0.95rem;">2. MediaPipe + OpenCV Extraction</div>
+                    <div class="card-subtitle" style="font-size: 0.84rem;">Locates 21 hand landmarks, isolates the hand ROI, and normalizes to 64&times;64 tensors.</div>
+                </div>
+                <div style="padding: 0.9rem; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-subtle);">
+                    <div style="font-weight: 700; font-size: 0.95rem;">3. Keras CNN &amp; Text Builder</div>
+                    <div class="card-subtitle" style="font-size: 0.84rem;">Applies confidence thresholding &amp; frame stabilization to assemble clean sentences.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="section-header">
+            <span class="badge badge-blue">How It Works</span>
+            <h2 class="section-title">From Hand Gesture to Readable Sentence</h2>
+            <p class="section-desc">Training and inference share identical 64&times;64 hand-skeleton preprocessing for reliable live predictions.</p>
+        </div>
+
+        <div class="grid-3">
+            <div class="card">
+                <span class="badge badge-purple" style="margin-bottom: 0.7rem;">Step 01</span>
+                <h3 class="card-title">Hand Detection</h3>
+                <p class="card-subtitle" style="margin-top: 0.4rem;">
+                    MediaPipe HandLandmarker locates the hand cleanly even across varied room lighting and backgrounds.
+                </p>
+            </div>
+            <div class="card">
+                <span class="badge badge-blue" style="margin-bottom: 0.7rem;">Step 02</span>
+                <h3 class="card-title">CNN Classification</h3>
+                <p class="card-subtitle" style="margin-top: 0.4rem;">
+                    Multi-layer Conv2D + MaxPooling2D + Dropout CNN classifies gestures across A&ndash;Z with calibrated confidence.
+                </p>
+            </div>
+            <div class="card">
+                <span class="badge badge-success" style="margin-bottom: 0.7rem;">Step 03</span>
+                <h3 class="card-title">Text &amp; MySQL Storage</h3>
+                <p class="card-subtitle" style="margin-top: 0.4rem;">
+                    Build words with Space, Delete, Copy, and Speak tools while storing personal history securely in MySQL.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section" style="padding-top: 1.5rem;">
+    <div class="container">
+        <div class="section-header">
+            <span class="badge badge-purple">Core Capabilities &amp; Stack</span>
+            <h2 class="section-title">Production Architecture</h2>
+            <p class="section-desc">Built with Python, Flask, TensorFlow/Keras, OpenCV, MediaPipe, and MySQL 8.0.</p>
+        </div>
+
+        <div class="grid-4">
+            <div class="card">
+                <h3 class="card-title">Authentication</h3>
+                <p class="card-subtitle" style="margin-top: 0.35rem;">Werkzeug password hashing, Flask sessions, duplicate email prevention, and route protection.</p>
+            </div>
+            <div class="card">
+                <h3 class="card-title">Real-Time CNN</h3>
+                <p class="card-subtitle" style="margin-top: 0.35rem;">Actual Keras <code>.keras</code> model with confidence slider, hand ROI preview, and smoothing.</p>
+            </div>
+            <div class="card">
+                <h3 class="card-title">Analytics Dashboard</h3>
+                <p class="card-subtitle" style="margin-top: 0.35rem;">Live prediction totals, top recognized signs, activity feed, and real training/test metrics.</p>
+            </div>
+            <div class="card">
+                <h3 class="card-title">History Manager</h3>
+                <p class="card-subtitle" style="margin-top: 0.35rem;">Search, date filter, single-row deletion, and clear-all confirmation isolated per user.</p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Live Detection — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Real-Time Recognition</span>
+            <h1 class="page-title" style="margin-top: 0.45rem;">Sign Language Detection Studio</h1>
+            <p class="page-subtitle">Hold an ASL hand sign steady in front of your camera to recognize and build sentences.</p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+            <span id="model-ready-pill" class="badge badge-warning">Checking model...</span>
+            <a href="{{ url_for('history.history_page') }}" class="btn btn-secondary btn-sm">View History</a>
+        </div>
+    </div>
+
+    <div id="detection-error-banner" class="alert alert-error" role="alert"></div>
+
+    <div class="detection-layout">
+        <!-- Left: Webcam & Controls -->
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Live Webcam Feed</h2>
+                    <div class="card-subtitle">MediaPipe extracts your hand ROI before CNN classification</div>
+                </div>
+                <span id="camera-status-badge" class="badge badge-blue">Camera Off</span>
+            </div>
+
+            <div class="webcam-frame">
+                <span id="webcam-overlay-pill" class="webcam-overlay-pill">Idle</span>
+                <video id="webcam-video" autoplay playsinline muted style="display: none;"></video>
+                <div id="webcam-placeholder" class="webcam-placeholder">
+                    <div style="font-size: 2.2rem; margin-bottom: 0.6rem;">&#128249;</div>
+                    <p style="font-weight: 600; color: var(--text-primary); margin-bottom: 0.3rem;">Webcam is Stopped</p>
+                    <p style="font-size: 0.88rem;">Click <strong>Start Camera</strong> below and allow webcam access to begin.</p>
+                </div>
+            </div>
+
+            <canvas id="capture-canvas" style="display: none;"></canvas>
+
+            <div class="camera-controls">
+                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                    <button type="button" id="start-camera-btn" class="btn btn-primary">Start Camera</button>
+                    <button type="button" id="stop-camera-btn" class="btn btn-danger" disabled>Stop Camera</button>
+                    <button type="button" id="manual-commit-btn" class="btn btn-success" disabled title="Manually append current predicted sign">
+                        + Add Current Sign
+                    </button>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <label for="threshold-slider" class="card-subtitle" style="font-size: 0.84rem;">
+                        Confidence Cutoff: <strong id="threshold-label">{{ (confidence_threshold * 100)|int }}%</strong>
+                    </label>
+                    <input type="range" id="threshold-slider" min="35" max="95" step="5" value="{{ (confidence_threshold * 100)|int }}" style="width: 110px;">
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Prediction Output & Text Builder -->
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">CNN Prediction Output</h2>
+                        <div class="card-subtitle" id="prediction-status-text">Waiting for camera...</div>
+                    </div>
+                    <span id="stability-badge" class="badge badge-blue">Stability: 0/2</span>
+                </div>
+
+                <div class="prediction-hero-box">
+                    <div id="predicted-sign-badge" class="predicted-letter-badge">&mdash;</div>
+                    <div style="flex: 1;">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                            <span class="card-subtitle">Confidence Score</span>
+                            <strong id="confidence-percent-text" style="font-size: 1.15rem;">0.0%</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div id="confidence-bar" class="progress-fill"></div>
+                        </div>
+                        <div id="top-candidates" class="card-subtitle" style="margin-top: 0.55rem; font-size: 0.8rem;">
+                            Top candidates will appear here
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hand-preview-row">
+                    <div class="hand-preview-box" id="hand-preview-container">
+                        <span>No Hand ROI</span>
+                    </div>
+                    <div>
+                        <div class="card-title" style="font-size: 0.95rem; margin-bottom: 0.25rem;">Detected Hand Preview</div>
+                        <p class="card-subtitle" style="font-size: 0.82rem;">
+                            Shows the 64&times;64-ready hand region isolated by MediaPipe &amp; OpenCV.
+                            Hold the same gesture steady for 2 frames (~0.5s) to auto-append to your sentence; live prediction appears immediately.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Text Conversion Module</h2>
+                        <div class="card-subtitle">Build words &amp; sentences from recognized signs</div>
+                    </div>
+                    <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="auto-speak-toggle">
+                        Auto-speak
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="auto-append-toggle" checked>
+                        Auto-append
+                    </label>
+                </div>
+
+                <textarea id="recognized-sentence" class="sentence-box" placeholder="Recognized letters and words will appear here..." readonly></textarea>
+
+                <div class="text-actions-grid">
+                    <button type="button" id="btn-add-space" class="btn btn-secondary btn-sm">Space</button>
+                    <button type="button" id="btn-delete-char" class="btn btn-secondary btn-sm">Delete Char</button>
+                    <button type="button" id="btn-clear-text" class="btn btn-danger btn-sm">Clear Sentence</button>
+                    <button type="button" id="btn-copy-text" class="btn btn-outline btn-sm">Copy Text</button>
+                    <button type="button" id="btn-speak-text" class="btn btn-secondary btn-sm">Speak</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script src="{{ url_for('static', filename='js/detection.js') }}"></script>
+{% endblock %}

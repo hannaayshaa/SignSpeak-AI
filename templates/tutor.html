@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block title %}AI Tutor — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Interactive SignSpeak AI Tutor</span>
+            <h1 class="page-title" style="margin-top: 0.35rem;">AI Tutor</h1>
+            <p class="page-subtitle">Communicate via live hand signs, voice, or text—your SignSpeak AI Tutor responds in natural sign language &amp; explanations.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <a href="{{ url_for('conversation.conversation_page') }}" class="btn btn-outline btn-sm">Open Live Conversation</a>
+            <button type="button" id="tutor-mute-btn" class="btn btn-secondary btn-sm">Voice On</button>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 1.5rem; align-items: start;">
+        <!-- Left: Cute AI Robot Tutor + Sign Language Guide + Direct Live Camera Input -->
+        <div style="display: grid; gap: 1.25rem;">
+            <div class="card card-glow avatar-assistant-card">
+                <div class="card-header">
+                    <span class="badge badge-purple">SignSpeak AI &bull; AI Tutor</span>
+                    <span id="tutor-assistant-state" class="badge badge-blue">Idle</span>
+                </div>
+                <div id="tutor-assistant-canvas" class="avatar-stage" style="height: 260px;"></div>
+                <div class="speech-bubble" style="margin-top: 0.75rem;">
+                    <span id="tutor-assistant-speech">Ask me how to sign any word, or turn on your camera below to sign to me directly!</span>
+                    <span id="tutor-assistant-wave" class="waveform"><span></span><span></span><span></span><span></span></span>
+                </div>
+            </div>
+
+            <div class="card signer-stage-card" id="tutor-signer-card">
+                <div class="card-header">
+                    <span class="badge badge-blue">SignSpeak Sign Partner &bull; Demonstration</span>
+                    <span id="tutor-signer-caption" class="badge badge-purple">Hello</span>
+                </div>
+                <div id="tutor-signer-canvas" class="avatar-stage" style="height: 215px;"></div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.65rem;">
+                    <span id="tutor-signer-gloss" class="card-subtitle">ISL Gloss: HELLO</span>
+                    <button type="button" id="tutor-replay-sign" class="btn btn-secondary btn-sm">Replay Sign</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Chat + Real-Time Sign Input Camera -->
+        <div style="display: grid; gap: 1.25rem;">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Ask or Sign to Your AI Tutor</h2>
+                    <span class="badge badge-success">Grounded in ISL DB</span>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.85rem;">
+                    <button type="button" class="btn btn-secondary btn-sm tutor-quick">How do I sign hello?</button>
+                    <button type="button" class="btn btn-secondary btn-sm tutor-quick">Teach me basic greetings</button>
+                    <button type="button" class="btn btn-secondary btn-sm tutor-quick">What is the sign for water?</button>
+                    <button type="button" class="btn btn-secondary btn-sm tutor-quick">How does ISL grammar work?</button>
+                    <button type="button" class="btn btn-secondary btn-sm tutor-quick">Give me a practice test</button>
+                </div>
+
+                <div id="tutor-chat-feed" class="chat-feed" style="margin-bottom: 0.9rem; min-height: 260px;">
+                    <div class="chat-msg bot">
+                        Hello! I am your SignSpeak AI Tutor. Type, speak, or show hand signs with the camera below—I respond using verified ISL glosses, cues, and demonstrations!
+                    </div>
+                </div>
+
+                <form id="tutor-form" style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
+                    <input type="text" id="tutor-input" class="form-control" style="flex: 1; min-width: 190px;" placeholder="Ask a question (e.g. How do I sign hello?)...">
+                    <button type="button" id="tutor-mic-btn" class="btn btn-secondary">&#127908;</button>
+                    <button type="submit" id="tutor-send-btn" class="btn btn-primary">Ask</button>
+                </form>
+            </div>
+
+            <!-- Live Sign Camera Inside AI Tutor -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <span class="badge badge-blue">Live Camera Sign Input</span>
+                        <h3 class="card-title" style="margin-top: 0.25rem;">Show a Hand Sign to the Tutor</h3>
+                    </div>
+                    <span id="tutor-cam-badge" class="badge badge-blue">Camera Off</span>
+                </div>
+                <div style="display: grid; grid-template-columns: 160px 1fr; gap: 0.85rem; align-items: center;">
+                    <div class="webcam-frame" style="aspect-ratio: 4/3;">
+                        <span id="tutor-cam-overlay" class="webcam-overlay-pill">Off</span>
+                        <video id="tutor-video" autoplay playsinline muted style="display:none;"></video>
+                        <div id="tutor-cam-placeholder" class="webcam-placeholder" style="padding: 0.5rem;">
+                            <span style="font-size:0.78rem;">Camera Off</span>
+                        </div>
+                    </div>
+                    <div style="display: grid; gap: 0.5rem;">
+                        <div id="tutor-sign-status" class="card-subtitle" style="font-size: 0.84rem;">
+                            Start camera to detect hand signs immediately and send them to the AI Tutor.
+                        </div>
+                        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                            <button type="button" id="tutor-start-cam" class="btn btn-primary btn-sm">Start Camera</button>
+                            <button type="button" id="tutor-stop-cam" class="btn btn-danger btn-sm" disabled>Stop</button>
+                            <button type="button" id="tutor-send-buf" class="btn btn-success btn-sm">Ask With Signs</button>
+                        </div>
+                        <input type="text" id="tutor-sign-buf" class="form-control" placeholder="Live signed letters (e.g. WATER)...">
+                    </div>
+                </div>
+                <canvas id="tutor-canvas" style="display:none;"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const assistant = new window.AssistantAvatar("tutor-assistant-canvas", {
+        speechBubbleId: "tutor-assistant-speech",
+        waveformId: "tutor-assistant-wave",
+        stateBadgeId: "tutor-assistant-state",
+        showHandPip: true,
+        muted: false,
+        autoGreet: false,
+    });
+    const signer = new window.SignLanguageAvatar("tutor-signer-canvas", {
+        captionId: "tutor-signer-caption",
+        glossId: "tutor-signer-gloss",
+    });
+
+    const chatFeed = document.getElementById("tutor-chat-feed");
+    const inputEl = document.getElementById("tutor-input");
+    const muteBtn = document.getElementById("tutor-mute-btn");
+
+    muteBtn.addEventListener("click", () => {
+        assistant.setMuted(!assistant.muted);
+        muteBtn.textContent = assistant.muted ? "Muted" : "Voice On";
+    });
+    document.getElementById("tutor-replay-sign").addEventListener("click", () => signer.replay());
+    inputEl.addEventListener("focus", () => assistant.setState("Listening"));
+
+    function appendMessage(text, isUser, links = [], gloss = "") {
+        const div = document.createElement("div");
+        div.className = `chat-msg ${isUser ? "user" : "bot"}`;
+        div.innerHTML = `<div>${window.SignSpeak.escapeHtml(text)}</div>` +
+            (gloss ? `<div style="font-size:0.76rem;color:var(--accent-blue);margin-top:0.25rem;font-weight:600;">ISL Gloss: ${window.SignSpeak.escapeHtml(gloss)}</div>` : "");
+        if (links && links.length) {
+            const linkRow = document.createElement("div");
+            linkRow.style.cssText = "display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.55rem;";
+            links.forEach((l) => {
+                const a = document.createElement("a");
+                a.href = l.url;
+                a.className = "btn btn-outline btn-sm";
+                a.textContent = l.label;
+                linkRow.appendChild(a);
+            });
+            div.appendChild(linkRow);
+        }
+        chatFeed.appendChild(div);
+        chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    async function askTutor(question, conversational = false) {
+        if (!question.trim()) return;
+        appendMessage(question, true);
+        inputEl.value = "";
+        assistant.setState("Thinking");
+
+        try {
+            const res = await window.SignSpeak.apiFetch("/api/tutor/ask", {
+                method: "POST",
+                body: JSON.stringify({ question, conversational }),
+            });
+            appendMessage(res.reply, false, res.recommended_links || [], res.isl_gloss || "");
+            assistant.speak(res.reply);
+            if (res.matched_sign_key) {
+                signer.loadSign(res.matched_sequence || res.matched_sign_key, true);
+            }
+        } catch (err) {
+            appendMessage(err.message || "Error contacting tutor.", false);
+            assistant.setState("Idle");
+        }
+    }
+
+    document.getElementById("tutor-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        askTutor(inputEl.value);
+    });
+    document.querySelectorAll(".tutor-quick").forEach((btn) => {
+        btn.addEventListener("click", () => askTutor(btn.textContent));
+    });
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById("tutor-mic-btn");
+    if (!SpeechRec) {
+        micBtn.disabled = true;
+    } else {
+        micBtn.addEventListener("click", () => {
+            const rec = new SpeechRec();
+            rec.lang = "en-IN";
+            assistant.setState("Listening");
+            rec.onresult = (e) => askTutor(e.results[0][0].transcript);
+            rec.onerror = () => assistant.setState("Idle");
+            rec.start();
+        });
+    }
+
+    // Immediate Continuous Real-Time Sign Input inside AI Tutor
+    const videoEl = document.getElementById("tutor-video");
+    const canvasEl = document.getElementById("tutor-canvas");
+    const webcam = new window.WebcamManager(videoEl, canvasEl);
+    const signBuf = document.getElementById("tutor-sign-buf");
+    const signStatus = document.getElementById("tutor-sign-status");
+    const camOverlay = document.getElementById("tutor-cam-overlay");
+    const camBadge = document.getElementById("tutor-cam-badge");
+
+    const detector = new window.LiveSignDetector(webcam, {
+        intervalMs: 240,
+        stableFrames: 2,
+        confidenceThreshold: 0.45,
+        pauseAutoSendMs: 1700,
+        onLivePrediction: (data) => {
+            if (!data.hand_detected) {
+                camOverlay.textContent = "No Hand";
+                signStatus.textContent = "Show a clear hand sign in front of the camera.";
+                return;
+            }
+            const pct = Math.round(Number(data.confidence_percent || 0));
+            if (data.confident && data.predicted_sign) {
+                camOverlay.textContent = `${data.predicted_sign} (${pct}%)`;
+                signStatus.textContent = `Detected '${data.predicted_sign}' (${pct}%) immediately!`;
+                assistant.setState("Listening");
+            } else {
+                camOverlay.textContent = "?";
+                signStatus.textContent = "Hold gesture steady for clear recognition...";
+            }
+        },
+        onConfirmLetter: (letter) => {
+            if (letter !== "NOTHING" && letter !== "SPACE" && letter !== "DEL") {
+                signBuf.value += letter;
+                detector.markBufferHasText(true);
+            }
+        },
+        onPauseSend: () => {
+            const msg = signBuf.value.trim();
+            if (msg) {
+                signBuf.value = "";
+                detector.markBufferHasText(false);
+                askTutor(msg, true);
+            }
+        },
+    });
+
+    document.getElementById("tutor-start-cam").addEventListener("click", async () => {
+        try {
+            await webcam.start();
+            videoEl.style.display = "block";
+            document.getElementById("tutor-cam-placeholder").style.display = "none";
+            document.getElementById("tutor-start-cam").disabled = true;
+            document.getElementById("tutor-stop-cam").disabled = false;
+            camBadge.className = "badge badge-success";
+            camBadge.textContent = "Camera Live";
+            camOverlay.textContent = "Scanning...";
+            detector.start();
+        } catch (err) {
+            window.SignSpeak.showToast(`Camera error: ${err.message}`, "error");
+        }
+    });
+
+    function stopCam() {
+        detector.stop();
+        webcam.stop();
+        videoEl.style.display = "none";
+        document.getElementById("tutor-cam-placeholder").style.display = "flex";
+        document.getElementById("tutor-start-cam").disabled = false;
+        document.getElementById("tutor-stop-cam").disabled = true;
+        camBadge.className = "badge badge-blue";
+        camBadge.textContent = "Camera Off";
+        camOverlay.textContent = "Off";
+    }
+    document.getElementById("tutor-stop-cam").addEventListener("click", stopCam);
+    document.getElementById("tutor-send-buf").addEventListener("click", () => {
+        const msg = signBuf.value.trim();
+        if (!msg) return;
+        signBuf.value = "";
+        detector.markBufferHasText(false);
+        askTutor(msg, true);
+    });
+
+    const qParam = new URLSearchParams(window.location.search).get("q");
+    if (qParam) askTutor(qParam);
+    window.addEventListener("beforeunload", stopCam);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,661 @@
+{% extends "base.html" %}
+{% block title %}Live Conversation &amp; AI Sign Coach — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Interactive Two-Way Sign Communication</span>
+            <h1 class="page-title" style="margin-top: 0.35rem;">Live Conversation</h1>
+            <p class="page-subtitle">Show any hand sign—your SignSpeak AI Partner identifies it immediately, demonstrates gestures visually, corrects mistakes, and chats naturally.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary btn-sm mode-btn" data-mode="voice">&#127908; Voice Mode</button>
+            <button type="button" class="btn btn-secondary btn-sm mode-btn" data-mode="silent">&#128263; Silent Mode</button>
+            <button type="button" class="btn btn-secondary btn-sm mode-btn" data-mode="custom">&#9881; Custom Mode</button>
+        </div>
+    </div>
+
+    <!-- Live Mode & Interaction Controls -->
+    <div class="card" style="margin-bottom: 1.25rem;">
+        <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
+            <div style="display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.86rem;">
+                <label style="display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer;"><input type="checkbox" id="pref-voice-in" checked> Voice Input</label>
+                <label style="display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer;"><input type="checkbox" id="pref-voice-out" checked> Assistant Voice (TTS)</label>
+                <label style="display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer;"><input type="checkbox" id="pref-text" checked> Show Transcript</label>
+                <label style="display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer;"><input type="checkbox" id="pref-auto-word" checked> Auto-Reply on Word Pause</label>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <span id="conv-mic-status" class="badge badge-blue">Mic Ready</span>
+                <span id="conv-cam-status" class="badge badge-blue">Camera Off</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Two-Participant Real-Time Stage: Moving Multi-Pose AI Partner <-> Your Live Camera -->
+    <div class="grid-2" style="margin-bottom: 1.35rem; align-items: stretch;">
+        <!-- Partner: Moving AI Lady + Articulated Hand Gesture Visualizer -->
+        <div class="card card-glow avatar-assistant-card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <div class="card-header">
+                    <div>
+                        <span class="badge badge-purple">SignSpeak AI Partner &bull; AI Tutor</span>
+                        <h2 class="card-title" style="margin-top: 0.25rem;">Interactive Sign &amp; Voice Guide</h2>
+                    </div>
+                    <span id="conv-robot-state" class="badge badge-blue">Greeting</span>
+                </div>
+
+                <div id="conv-robot-canvas" class="avatar-stage" style="height: 315px;"></div>
+
+                <div class="speech-bubble" id="conv-speech-box" style="margin-top: 0.85rem;">
+                    <span id="conv-robot-speech">Hello! Turn on your camera and show a hand sign—I will identify it right away, show you how to sign, and chat with you!</span>
+                    <span id="conv-robot-wave" class="waveform"><span></span><span></span><span></span><span></span></span>
+                </div>
+            </div>
+
+            <!-- AI Sign Demonstration & Mistake Correction Strip -->
+            <div id="conv-feedback-card" style="margin-top: 0.85rem; padding: 0.8rem 0.95rem; border-radius: 12px; background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(139, 92, 246, 0.32);">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <span id="conv-feedback-title" style="font-size: 0.78rem; font-weight: 700; color: var(--accent-purple-light);">AI SIGN GUIDE (ISL)</span>
+                    <span id="conv-robot-gloss" class="badge badge-blue">ISL Gloss: HELLO</span>
+                </div>
+                <div id="conv-robot-cue" style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.35rem; line-height: 1.4;">
+                    Open dominant hand raised softly near forehead/shoulder; wave warmly.
+                </div>
+            </div>
+        </div>
+
+        <!-- Participant (You): Immediate Live Recognition + Coach Target Selector -->
+        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <div class="card-header">
+                    <div>
+                        <span class="badge badge-blue">&#128249; You &bull; Live Sign Input</span>
+                        <h2 class="card-title" style="margin-top: 0.25rem;">Show Your Hand Sign</h2>
+                    </div>
+                    <span id="conv-live-conf" class="badge badge-purple">Instant CNN Ready</span>
+                </div>
+
+                <!-- Target Sign Coach Selector (Free Chat vs Mistake Correction Coach) -->
+                <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.7rem; padding: 0.55rem 0.7rem; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-subtle);">
+                    <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted);">COACH MODE:</span>
+                    <button type="button" id="coach-free-btn" class="btn btn-primary btn-sm" style="padding:0.25rem 0.65rem;font-size:0.78rem;">Free Chat</button>
+                    <select id="coach-target-select" class="form-control" style="width:auto;padding:0.25rem 0.6rem;font-size:0.8rem;">
+                        <option value="">Learn &amp; Correct a Sign...</option>
+                        <optgroup label="Alphabets (A-Z)">
+                            <option value="alphabet:A">Letter A</option>
+                            <option value="alphabet:B">Letter B</option>
+                            <option value="alphabet:C">Letter C</option>
+                            <option value="alphabet:D">Letter D</option>
+                            <option value="alphabet:E">Letter E</option>
+                            <option value="alphabet:F">Letter F</option>
+                            <option value="alphabet:H">Letter H</option>
+                            <option value="alphabet:I">Letter I</option>
+                            <option value="alphabet:L">Letter L</option>
+                            <option value="alphabet:O">Letter O</option>
+                            <option value="alphabet:S">Letter S</option>
+                            <option value="alphabet:U">Letter U</option>
+                            <option value="alphabet:V">Letter V</option>
+                            <option value="alphabet:W">Letter W</option>
+                            <option value="alphabet:Y">Letter Y</option>
+                        </optgroup>
+                        <optgroup label="Common ISL Signs">
+                            <option value="word:hello">Hello</option>
+                            <option value="word:thank_you">Thank You</option>
+                            <option value="word:please">Please</option>
+                            <option value="word:help">Help</option>
+                            <option value="word:water">Water</option>
+                            <option value="word:sorry">Sorry</option>
+                        </optgroup>
+                    </select>
+                </div>
+
+                <div class="webcam-frame" style="aspect-ratio: 4/3; margin-bottom: 0.7rem;">
+                    <span id="conv-cam-overlay" class="webcam-overlay-pill">Camera Off</span>
+                    <video id="conv-video" autoplay playsinline muted style="display:none;"></video>
+                    <div id="conv-cam-placeholder" class="webcam-placeholder" style="padding: 1.25rem;">
+                        <div style="font-size: 2rem; margin-bottom: 0.45rem;">&#129306;</div>
+                        <p style="font-weight: 600; color: var(--text-primary); margin-bottom: 0.25rem;">Automatic Hand Recognition &amp; Correction</p>
+                        <p style="font-size: 0.85rem;">Click <strong>Start Camera</strong> and show a hand sign—the AI tells you what sign it is automatically and fixes wrong handshapes live.</p>
+                    </div>
+                </div>
+                <canvas id="conv-canvas" style="display:none;"></canvas>
+
+                <!-- Immediate Live Detection & Coaching Strip -->
+                <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.65rem; padding: 0.6rem 0.75rem; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-subtle);">
+                    <div id="conv-live-letter" class="predicted-letter-badge" style="width: 54px; height: 54px; font-size: 1.55rem;">&mdash;</div>
+                    <div class="hand-preview-box" id="conv-hand-roi" style="width: 54px; height: 54px; font-size: 0.68rem;">No ROI</div>
+                    <div style="flex: 1; min-width: 0;">
+                        <div id="conv-live-status" style="font-size: 0.86rem; font-weight: 600; color: var(--text-primary);">Waiting for camera...</div>
+                        <div id="conv-live-sub" class="card-subtitle" style="font-size: 0.78rem;">Show your hand clearly in front of the camera</div>
+                    </div>
+                </div>
+
+                <!-- Controls & Live Word Suggestions -->
+                <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.55rem;">
+                    <button type="button" id="conv-start-cam" class="btn btn-primary btn-sm">Start Camera</button>
+                    <button type="button" id="conv-stop-cam" class="btn btn-danger btn-sm" disabled>Stop Camera</button>
+                    <button type="button" id="conv-space-btn" class="btn btn-secondary btn-sm">Space</button>
+                    <button type="button" id="conv-back-btn" class="btn btn-secondary btn-sm">Backspace</button>
+                    <button type="button" id="conv-clear-buf" class="btn btn-outline btn-sm">Clear</button>
+                </div>
+
+                <div id="conv-word-suggestions" style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.55rem;"></div>
+
+                <div style="display:flex; gap:0.5rem; margin-bottom:0.7rem;">
+                    <input type="text" id="conv-recognized-signs" class="form-control" placeholder="Detected hand letters / words appear here automatically...">
+                    <button type="button" id="conv-send-sign" class="btn btn-success btn-sm" style="white-space:nowrap;">Send Message</button>
+                </div>
+            </div>
+
+            <!-- Quick Natural Prompts / Voice & Text Bar -->
+            <div style="border-top: 1px solid var(--border-subtle); padding-top: 0.75rem;">
+                <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.55rem;">
+                    <button type="button" class="btn btn-secondary btn-sm conv-quick-phrase">Hello</button>
+                    <button type="button" class="btn btn-secondary btn-sm conv-quick-phrase">How do I sign water?</button>
+                    <button type="button" class="btn btn-secondary btn-sm conv-quick-phrase">I need help</button>
+                    <button type="button" class="btn btn-secondary btn-sm conv-quick-phrase">Thank you</button>
+                </div>
+                <form id="conv-text-form" style="display: flex; gap: 0.45rem;">
+                    <input type="text" id="conv-text-input" class="form-control" placeholder="Or type / speak to SignSpeak AI Tutor...">
+                    <button type="button" id="conv-mic-btn" class="btn btn-secondary btn-sm" title="Speak message">&#127908;</button>
+                    <button type="submit" id="conv-send-text" class="btn btn-primary btn-sm">Send</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Natural Two-Way Conversation Transcript -->
+    <div class="card" id="conv-thread-card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Live Conversation History</h2>
+                <div class="card-subtitle">Real-time dialogue &amp; sign feedback between you and SignSpeak AI Partner</div>
+            </div>
+            <button type="button" id="conv-new-btn" class="btn btn-outline btn-sm">New Conversation</button>
+        </div>
+        <div id="conv-messages" class="chat-feed" style="min-height: 220px; max-height: 360px;"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const aiPartner = new window.AssistantAvatar("conv-robot-canvas", {
+        speechBubbleId: "conv-robot-speech",
+        waveformId: "conv-robot-wave",
+        stateBadgeId: "conv-robot-state",
+        showHandPip: true,
+        muted: false,
+        autoGreet: false,
+    });
+    aiPartner.setState("Greeting");
+    aiPartner.showSignGesture("HELLO", false);
+
+    const WORD_SUGGESTIONS = {
+        A: ["ALL GOOD", "AM FINE"],
+        B: ["BYE", "BOOK"],
+        G: ["GOOD", "GOODBYE", "GO"],
+        H: ["HELLO", "HELP", "HOW ARE YOU", "HOME"],
+        I: ["I NEED HELP", "I AM FINE"],
+        L: ["LOVE", "LEARN"],
+        M: ["MOTHER", "MY NAME IS"],
+        N: ["NAMASTE", "NICE TO MEET YOU"],
+        P: ["PLEASE"],
+        S: ["SORRY", "SCHOOL"],
+        T: ["THANK YOU", "TEACHER"],
+        W: ["WATER", "WHAT", "WHERE"],
+        Y: ["YES", "YOU"],
+    };
+
+    const prefsEls = {
+        voice_input: document.getElementById("pref-voice-in"),
+        voice_output: document.getElementById("pref-voice-out"),
+        text_display: document.getElementById("pref-text"),
+    };
+    const autoWordEl = document.getElementById("pref-auto-word");
+    const glossEl = document.getElementById("conv-robot-gloss");
+    const cueEl = document.getElementById("conv-robot-cue");
+    const feedbackCard = document.getElementById("conv-feedback-card");
+    const feedbackTitle = document.getElementById("conv-feedback-title");
+
+    let currentMode = "voice";
+    let activeConvId = null;
+    let coachTarget = null; // { type: 'alphabet'|'word', label: 'L' } or null (Free Chat)
+    let lastSpokenAnnouncement = "";
+    let lastSpokenAt = 0;
+
+    function announceSmoothly(text, stateName = "Talking") {
+        const now = performance.now();
+        aiPartner.setSpeechText(text);
+        aiPartner.setState(stateName);
+        if (prefsEls.voice_output.checked && (text !== lastSpokenAnnouncement || now - lastSpokenAt > 4000)) {
+            lastSpokenAnnouncement = text;
+            lastSpokenAt = now;
+            aiPartner.speak(text);
+        }
+    }
+
+    function applyPrefsToUI(prefs) {
+        Object.entries(prefsEls).forEach(([k, el]) => {
+            if (k in prefs) el.checked = Boolean(prefs[k]);
+        });
+        document.getElementById("conv-mic-btn").disabled = !prefsEls.voice_input.checked;
+        document.getElementById("conv-thread-card").style.display = prefsEls.text_display.checked ? "" : "none";
+        aiPartner.setMuted(!prefsEls.voice_output.checked);
+    }
+
+    async function savePrefs(partial) {
+        const res = await window.SignSpeak.apiFetch("/api/preferences", {
+            method: "PUT",
+            body: JSON.stringify(partial),
+        });
+        applyPrefsToUI(res.preferences || {});
+    }
+
+    async function setMode(mode) {
+        currentMode = mode;
+        document.querySelectorAll(".mode-btn").forEach((b) => {
+            b.className = b.getAttribute("data-mode") === mode ? "btn btn-primary btn-sm mode-btn" : "btn btn-secondary btn-sm mode-btn";
+        });
+        if (mode === "voice") {
+            await savePrefs({ preferred_mode: "voice", voice_input: true, voice_output: true, text_display: true });
+            aiPartner.setSpeechText("Voice Mode active: show a hand sign, speak, or type—I reply with live signs & voice!");
+        } else if (mode === "silent") {
+            await savePrefs({ preferred_mode: "silent", voice_input: false, voice_output: false, text_display: true });
+            aiPartner.setSpeechText("Silent Mode active: spoken audio muted; visual signs, corrections & chat active.");
+        } else {
+            await savePrefs({ preferred_mode: "custom" });
+            aiPartner.setSpeechText("Custom Mode active: toggle any option above without restarting.");
+        }
+    }
+
+    document.querySelectorAll(".mode-btn").forEach((b) => {
+        b.addEventListener("click", () => setMode(b.getAttribute("data-mode")));
+    });
+    Object.entries(prefsEls).forEach(([key, el]) => {
+        el.addEventListener("change", () => savePrefs({ preferred_mode: "custom", [key]: el.checked }));
+    });
+
+    function formatBubble(m) {
+        const isAI = m.sender_role === "ai_robot";
+        const senderLabel = isAI ? "SignSpeak AI Partner" : (m.sender_role === "user_sign" ? "You (Signed)" : "You");
+        return `
+            <div class="chat-msg ${isAI ? "bot" : "user"}">
+                <div style="font-size:0.72rem;font-weight:700;opacity:0.8;margin-bottom:0.2rem;">${senderLabel}</div>
+                <div>${window.SignSpeak.escapeHtml(m.message_text)}</div>
+                ${m.isl_gloss ? `<div style="font-size:0.76rem;color:var(--accent-blue);margin-top:0.25rem;font-weight:600;">ISL Gloss: ${window.SignSpeak.escapeHtml(m.isl_gloss)}</div>` : ""}
+            </div>
+        `;
+    }
+
+    function renderMessages(msgs) {
+        const feed = document.getElementById("conv-messages");
+        feed.innerHTML = msgs.length
+            ? msgs.map(formatBubble).join("")
+            : `<div class="card-subtitle">No messages yet. Start your camera and show a sign, or say Hello!</div>`;
+        feed.scrollTop = feed.scrollHeight;
+    }
+
+    async function ensureConversation() {
+        const res = await window.SignSpeak.apiFetch("/api/conversations");
+        if (res.conversations && res.conversations.length > 0) {
+            activeConvId = res.conversations[0].id;
+            renderMessages(res.messages || []);
+        } else {
+            const created = await window.SignSpeak.apiFetch("/api/conversations", {
+                method: "POST",
+                body: JSON.stringify({ mode: currentMode, title: "Live Conversation" }),
+            });
+            activeConvId = created.conversation.id;
+            renderMessages([]);
+        }
+    }
+
+    async function sendTurn(text, role) {
+        const clean = String(text || "").trim();
+        if (!clean) return;
+        if (!activeConvId) await ensureConversation();
+
+        aiPartner.setState("Thinking");
+        try {
+            const res = await window.SignSpeak.apiFetch(`/api/conversations/${activeConvId}/turn`, {
+                method: "POST",
+                body: JSON.stringify({ sender_role: role, message_text: clean }),
+            });
+
+            const feed = document.getElementById("conv-messages");
+            if (feed.querySelector(".card-subtitle")) feed.innerHTML = "";
+            feed.insertAdjacentHTML("beforeend", formatBubble(res.user_message));
+            feed.insertAdjacentHTML("beforeend", formatBubble(res.robot_reply));
+            feed.scrollTop = feed.scrollHeight;
+
+            const rep = res.robot_reply;
+            feedbackCard.style.borderColor = "rgba(139, 92, 246, 0.32)";
+            feedbackTitle.textContent = "AI SIGN GUIDE (ISL)";
+            glossEl.textContent = rep.isl_gloss ? `ISL Gloss: ${rep.isl_gloss}` : "Conversational Reply";
+            cueEl.textContent = (rep.steps && rep.steps.length) ? rep.steps[0] : rep.message_text;
+            if (rep.sign_key) {
+                aiPartner.showSignGesture(rep.sign_key, false);
+            }
+
+            if (prefsEls.voice_output.checked) {
+                aiPartner.speak(rep.message_text);
+            } else {
+                aiPartner.setSpeechText(rep.message_text);
+                aiPartner.setState(rep.assistant_state || "Smiling");
+            }
+        } catch (err) {
+            aiPartner.setState("Idle");
+            window.SignSpeak.showToast(err.message || "Conversation turn failed.", "error");
+        }
+    }
+
+    function renderWordSuggestions(prefixChar) {
+        const box = document.getElementById("conv-word-suggestions");
+        const list = WORD_SUGGESTIONS[String(prefixChar || "").toUpperCase()] || ["HELLO", "HELP", "WATER", "THANK YOU"];
+        box.innerHTML = `<span style="font-size:0.74rem;color:var(--text-muted);align-self:center;">Quick words:</span>` +
+            list.map((w) => `<button type="button" class="btn btn-outline btn-sm conv-sug-btn" style="padding:0.18rem 0.55rem;font-size:0.76rem;">${w}</button>`).join("");
+        box.querySelectorAll(".conv-sug-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.getElementById("conv-recognized-signs").value = "";
+                sendTurn(btn.textContent, "user_sign");
+            });
+        });
+    }
+    renderWordSuggestions("H");
+
+    // Coach Mode Toggle Controls
+    const freeCoachBtn = document.getElementById("coach-free-btn");
+    const targetSel = document.getElementById("coach-target-select");
+
+    function setCoachTarget(val) {
+        if (!val) {
+            coachTarget = null;
+            freeCoachBtn.className = "btn btn-primary btn-sm";
+            targetSel.value = "";
+            feedbackTitle.textContent = "AI SIGN GUIDE (ISL)";
+            feedbackCard.style.borderColor = "rgba(139, 92, 246, 0.32)";
+            aiPartner.setSpeechText("Free Chat active! Show any hand sign—I will identify it immediately and respond.");
+            aiPartner.setState("Idle");
+            aiPartner.showSignGesture("HELLO", false);
+            return;
+        }
+        const [tType, tLabel] = val.split(":");
+        coachTarget = { type: tType, label: tLabel };
+        freeCoachBtn.className = "btn btn-secondary btn-sm";
+        const displayName = tLabel.toUpperCase().replace(/_/g, " ");
+        const tip = window.HandSignAnimator ? window.HandSignAnimator.getCoachingTip(tLabel) : "";
+        feedbackTitle.textContent = `PRACTICING: ${displayName}`;
+        feedbackCard.style.borderColor = "rgba(56, 189, 248, 0.5)";
+        glossEl.textContent = `Target: ${displayName}`;
+        cueEl.textContent = tip;
+        aiPartner.showSignGesture(tLabel, true);
+        announceSmoothly(`Let's practice '${displayName}'! ${tip} Show your hand to the camera and I will check it automatically.`, "Explaining");
+    }
+
+    freeCoachBtn.addEventListener("click", () => setCoachTarget(""));
+    targetSel.addEventListener("change", (e) => setCoachTarget(e.target.value));
+
+    // Text & quick phrases
+    document.getElementById("conv-text-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const inp = document.getElementById("conv-text-input");
+        const val = inp.value.trim();
+        inp.value = "";
+        // Smart shortcut: if user asks "teach me B" or "practice L", switch Coach Mode too!
+        const teachM = val.toLowerCase().match(/\b(?:teach me|practice|check my)\s+([a-z])\b/);
+        if (teachM) {
+            const ltr = teachM[1].toUpperCase();
+            targetSel.value = `alphabet:${ltr}`;
+            setCoachTarget(`alphabet:${ltr}`);
+        }
+        sendTurn(val, "user_text");
+    });
+    document.querySelectorAll(".conv-quick-phrase").forEach((b) => {
+        b.addEventListener("click", () => sendTurn(b.textContent, "user_text"));
+    });
+
+    document.getElementById("conv-new-btn").addEventListener("click", async () => {
+        const created = await window.SignSpeak.apiFetch("/api/conversations", {
+            method: "POST",
+            body: JSON.stringify({ mode: currentMode, title: "Live Conversation" }),
+        });
+        activeConvId = created.conversation.id;
+        renderMessages([]);
+    });
+
+    // Speech Recognition
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById("conv-mic-btn");
+    const micStatus = document.getElementById("conv-mic-status");
+    if (!SpeechRec) {
+        micStatus.textContent = "Mic N/A";
+    } else {
+        micBtn.addEventListener("click", () => {
+            const rec = new SpeechRec();
+            rec.lang = "en-IN";
+            micStatus.className = "badge badge-success";
+            micStatus.textContent = "Listening...";
+            aiPartner.setState("Listening");
+            rec.onresult = (e) => sendTurn(e.results[0][0].transcript, "user_speech");
+            rec.onend = () => {
+                micStatus.className = "badge badge-blue";
+                micStatus.textContent = "Mic Ready";
+            };
+            rec.start();
+        });
+    }
+
+    // Immediate Continuous Real-Time Sign Recognition & Live Mistake Coaching
+    const videoEl = document.getElementById("conv-video");
+    const canvasEl = document.getElementById("conv-canvas");
+    const signBuf = document.getElementById("conv-recognized-signs");
+    const liveLetter = document.getElementById("conv-live-letter");
+    const handRoi = document.getElementById("conv-hand-roi");
+    const liveStatus = document.getElementById("conv-live-status");
+    const liveSub = document.getElementById("conv-live-sub");
+    const liveConf = document.getElementById("conv-live-conf");
+    const overlayPill = document.getElementById("conv-cam-overlay");
+
+    const webcam = new window.WebcamManager(videoEl, canvasEl);
+    let coachTimer = null;
+    let coachBusy = false;
+    let wrongStreak = 0;
+
+    // Free-chat continuous detector (immediate identification + automatic telling & sign reply)
+    const detector = new window.LiveSignDetector(webcam, {
+        intervalMs: 260,
+        stableFrames: 2,
+        confidenceThreshold: 0.48,
+        pauseAutoSendMs: 1400,
+        onLivePrediction: (data) => {
+            if (coachTarget) return; // Handled by real-time coach loop below
+            if (!data.hand_detected) {
+                overlayPill.textContent = "Show Hand Sign";
+                liveLetter.innerHTML = "&mdash;";
+                liveStatus.textContent = "Show your hand clearly in front of the camera";
+                liveConf.textContent = "Scanning...";
+                handRoi.innerHTML = "<span>No ROI</span>";
+                return;
+            }
+            if (data.hand_preview) {
+                handRoi.innerHTML = `<img src="${data.hand_preview}" alt="Hand ROI">`;
+            }
+            const pct = Math.round(Number(data.confidence_percent || 0));
+            liveConf.textContent = `${pct}% Match`;
+            if (data.confident && data.predicted_sign) {
+                wrongStreak = 0;
+                liveLetter.textContent = data.predicted_sign;
+                overlayPill.textContent = `Detected: ${data.predicted_sign} (${pct}%)`;
+                liveStatus.textContent = `Recognized '${data.predicted_sign}' (${pct}%)`;
+                liveSub.textContent = "Hold briefly to add to word, or drop hand when word is ready";
+                aiPartner.setState("Listening");
+                aiPartner.showSignGesture(data.predicted_sign, false);
+            } else {
+                wrongStreak += 1;
+                liveLetter.textContent = data.predicted_sign || "?";
+                overlayPill.textContent = "Adjust Hand...";
+                liveStatus.textContent = "Handshape unclear — keep palm upright toward camera";
+                if (wrongStreak >= 5) {
+                    wrongStreak = 0;
+                    aiPartner.setState("Explaining");
+                    aiPartner.setSpeechText("I see your hand, but it's unclear—hold your hand higher and face your fingers cleanly toward the camera!");
+                }
+            }
+        },
+        onConfirmLetter: (letter, data) => {
+            if (coachTarget) return;
+            if (letter === "SPACE") signBuf.value += " ";
+            else if (letter === "DEL" || letter === "DELETE") signBuf.value = signBuf.value.slice(0, -1);
+            else if (letter !== "NOTHING") signBuf.value += letter;
+
+            detector.markBufferHasText(signBuf.value.trim().length > 0);
+            renderWordSuggestions(letter);
+
+            const pct = Math.round(Number(data.confidence_percent || 0));
+            const tip = window.HandSignAnimator ? window.HandSignAnimator.getCoachingTip(letter) : "";
+            feedbackTitle.textContent = `DETECTED SIGN: ${letter}`;
+            feedbackCard.style.borderColor = "rgba(52, 211, 153, 0.5)";
+            glossEl.textContent = `Signed: ${signBuf.value.trim() || letter} (${pct}%)`;
+            cueEl.textContent = tip;
+            aiPartner.showSignGesture(letter, false);
+            announceSmoothly(`That's '${letter}'! Current signs: ${signBuf.value.trim()}.`, "Smiling");
+        },
+        onPauseSend: () => {
+            if (coachTarget) return;
+            const msg = signBuf.value.trim();
+            if (autoWordEl.checked && msg.length >= 2) {
+                signBuf.value = "";
+                detector.markBufferHasText(false);
+                sendTurn(msg, "user_sign");
+            }
+        },
+    });
+
+    async function runLiveCoachTick() {
+        if (!webcam.isRunning || !coachTarget || coachBusy) return;
+        const img = webcam.captureFrameDataUrl(0.8);
+        if (!img) return;
+        coachBusy = true;
+        try {
+            const res = await window.SignSpeak.apiFetch("/api/practice/evaluate", {
+                method: "POST",
+                body: JSON.stringify({
+                    image: img,
+                    target_type: coachTarget.type,
+                    target_label: coachTarget.label,
+                    save_history: false,
+                }),
+            });
+            const displayTarget = coachTarget.label.toUpperCase().replace(/_/g, " ");
+            if (!res.hand_detected) {
+                overlayPill.textContent = `Show '${displayTarget}'`;
+                liveLetter.innerHTML = "&mdash;";
+                liveStatus.textContent = `Position your hand in view to practice '${displayTarget}'`;
+                handRoi.innerHTML = "<span>No ROI</span>";
+                return;
+            }
+            if (res.hand_preview) {
+                handRoi.innerHTML = `<img src="${res.hand_preview}" alt="Hand ROI">`;
+            }
+            const score = Math.round(Number(res.match_score || 0));
+            liveConf.textContent = `${score}% Target`;
+            liveLetter.textContent = res.predicted_label || "?";
+
+            if (res.is_correct) {
+                overlayPill.textContent = `Great '${displayTarget}'! (${score}%)`;
+                liveStatus.textContent = res.feedback;
+                liveSub.textContent = "Awesome! Select another sign or switch to Free Chat.";
+                feedbackTitle.textContent = `GREAT! '${displayTarget}' MATCHED`;
+                feedbackCard.style.borderColor = "rgba(34, 197, 94, 0.7)";
+                glossEl.textContent = `${score}% Match`;
+                cueEl.textContent = res.coaching_tip || res.feedback;
+                aiPartner.showSignGesture(coachTarget.label, false);
+                announceSmoothly(`Excellent! That's the exact '${displayTarget}' hand sign!`, "Celebrating");
+            } else {
+                overlayPill.textContent = `Fix: Showing '${res.predicted_label || "?"}'`;
+                liveStatus.textContent = res.feedback;
+                liveSub.textContent = "Follow the green Sign Guide on the left to fix your fingers.";
+                feedbackTitle.textContent = `CORRECTION FOR '${displayTarget}'`;
+                feedbackCard.style.borderColor = "rgba(239, 68, 68, 0.68)";
+                glossEl.textContent = `Detected '${res.predicted_label || "?"}' → Goal '${displayTarget}'`;
+                cueEl.textContent = res.feedback;
+                aiPartner.showSignGesture(coachTarget.label, true);
+                announceSmoothly(res.feedback, "Explaining");
+            }
+        } catch (_) {}
+        finally {
+            coachBusy = false;
+        }
+    }
+
+    document.getElementById("conv-start-cam").addEventListener("click", async () => {
+        try {
+            await webcam.start();
+            videoEl.style.display = "block";
+            document.getElementById("conv-cam-placeholder").style.display = "none";
+            document.getElementById("conv-start-cam").disabled = true;
+            document.getElementById("conv-stop-cam").disabled = false;
+            document.getElementById("conv-cam-status").className = "badge badge-success";
+            document.getElementById("conv-cam-status").textContent = "Camera Live";
+            overlayPill.textContent = "Scanning Live...";
+            liveStatus.textContent = "Live recognition active — show a hand sign!";
+            aiPartner.setState("Listening");
+            detector.start();
+            coachTimer = setInterval(runLiveCoachTick, 450);
+        } catch (err) {
+            window.SignSpeak.showToast(`Camera error: ${err.message}`, "error");
+        }
+    });
+
+    function stopCam() {
+        detector.stop();
+        if (coachTimer) { clearInterval(coachTimer); coachTimer = null; }
+        webcam.stop();
+        videoEl.style.display = "none";
+        document.getElementById("conv-cam-placeholder").style.display = "block";
+        document.getElementById("conv-start-cam").disabled = false;
+        document.getElementById("conv-stop-cam").disabled = true;
+        document.getElementById("conv-cam-status").className = "badge badge-blue";
+        document.getElementById("conv-cam-status").textContent = "Camera Off";
+        overlayPill.textContent = "Camera Off";
+    }
+    document.getElementById("conv-stop-cam").addEventListener("click", stopCam);
+
+    document.getElementById("conv-space-btn").addEventListener("click", () => { signBuf.value += " "; });
+    document.getElementById("conv-back-btn").addEventListener("click", () => { signBuf.value = signBuf.value.slice(0, -1); });
+    document.getElementById("conv-clear-buf").addEventListener("click", () => {
+        signBuf.value = "";
+        detector.markBufferHasText(false);
+    });
+    document.getElementById("conv-send-sign").addEventListener("click", () => {
+        const txt = signBuf.value.trim();
+        if (!txt) return;
+        signBuf.value = "";
+        detector.markBufferHasText(false);
+        sendTurn(txt, "user_sign");
+    });
+
+    const prefRes = await window.SignSpeak.apiFetch("/api/preferences");
+    applyPrefsToUI(prefRes.preferences || {});
+    const qs = new URLSearchParams(window.location.search);
+    const urlMode = qs.get("mode");
+    if (urlMode && ["voice", "silent", "custom"].includes(urlMode)) {
+        await setMode(urlMode);
+    } else if (prefRes.preferences?.preferred_mode) {
+        const m = prefRes.preferences.preferred_mode;
+        document.querySelectorAll(".mode-btn").forEach((b) => {
+            b.className = b.getAttribute("data-mode") === m ? "btn btn-primary btn-sm mode-btn" : "btn btn-secondary btn-sm mode-btn";
+        });
+    }
+    await ensureConversation();
+    if (qs.get("prefill")) {
+        document.getElementById("conv-text-input").value = qs.get("prefill");
+    }
+    window.addEventListener("beforeunload", stopCam);
+});
+</script>
+{% endblock %}

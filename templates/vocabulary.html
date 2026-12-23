@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}ISL Vocabulary Library — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-blue">Verified ISL Dictionary</span>
+            <h1 class="page-title" style="margin-top: 0.35rem;">Interactive ISL Vocabulary</h1>
+            <p class="page-subtitle">Explore greetings, family, emotions, food, education, healthcare, travel, and daily communication.</p>
+        </div>
+        <div id="wod-banner" class="badge badge-purple" style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">
+            Word of the Day: Loading...
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 1.5rem; align-items: start;">
+        <!-- Demonstration Player -->
+        <div class="card card-glow signer-stage-card">
+            <div class="card-header">
+                <div>
+                    <span class="badge badge-purple">Sign Language Avatar</span>
+                    <h2 class="card-title" id="voc-selected-word" style="margin-top: 0.3rem;">Hello</h2>
+                </div>
+                <span id="voc-signer-caption" class="badge badge-blue">Hello</span>
+            </div>
+
+            <div id="voc-signer-canvas" class="avatar-stage"></div>
+            <div class="progress-track" style="margin-top: 0.45rem;"><div id="voc-signer-progress" class="progress-fill"></div></div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.8rem; flex-wrap: wrap;">
+                <span id="voc-signer-gloss" class="card-subtitle">ISL Gloss: HELLO</span>
+                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                    <button type="button" id="voc-play-btn" class="btn btn-primary btn-sm">Play</button>
+                    <button type="button" id="voc-pause-btn" class="btn btn-secondary btn-sm">Pause</button>
+                    <button type="button" id="voc-replay-btn" class="btn btn-secondary btn-sm">Replay</button>
+                    <button type="button" id="voc-slow-btn" class="btn btn-secondary btn-sm">0.5x Slow</button>
+                    <button type="button" id="voc-fs-btn" class="btn btn-outline btn-sm">Fullscreen</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sign Explanation & Filters -->
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title" id="voc-meaning-title">Meaning &amp; Steps</h2>
+                    <div class="card-subtitle" id="voc-meta-sub">Category • Difficulty</div>
+                </div>
+                <div style="display: flex; gap: 0.45rem;">
+                    <button type="button" id="voc-fav-btn" class="btn btn-secondary btn-sm">&#9734; Favorite</button>
+                    <button type="button" id="voc-learn-btn" class="btn btn-success btn-sm">Mark Learned</button>
+                </div>
+            </div>
+
+            <p id="voc-explanation" style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 0.85rem;"></p>
+            <ol id="voc-steps" style="padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 1rem; display: grid; gap: 0.3rem;"></ol>
+
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                <a id="voc-practice-link" href="/conversation" class="btn btn-primary btn-sm">Sign With AI Robot</a>
+            </div>
+
+            <div style="border-top: 1px solid var(--border-subtle); padding-top: 0.85rem;">
+                <div class="card-subtitle" style="margin-bottom: 0.4rem;">Recently Learned Words</div>
+                <div id="voc-recent-chips" style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                    <span class="card-subtitle">None yet</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="card" style="margin-bottom: 1.35rem;">
+        <div class="filter-bar" style="margin-bottom: 0;">
+            <input type="search" id="voc-search" class="form-control search-input" placeholder="Search vocabulary word or ISL gloss...">
+            <select id="voc-category" class="form-control" style="width: auto; min-width: 170px;">
+                <option value="">All Categories</option>
+            </select>
+            <select id="voc-difficulty" class="form-control" style="width: auto; min-width: 145px;">
+                <option value="">All Difficulties</option>
+                <option value="Beginner">Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+            </select>
+            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.86rem; cursor: pointer;">
+                <input type="checkbox" id="voc-fav-only"> Favorites Only
+            </label>
+        </div>
+    </div>
+
+    <div id="voc-grid" class="grid-3"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const signer = new window.SignLanguageAvatar("voc-signer-canvas", {
+        captionId: "voc-signer-caption",
+        glossId: "voc-signer-gloss",
+        progressId: "voc-signer-progress",
+    });
+
+    let activeWord = null;
+    let categoriesLoaded = false;
+
+    document.getElementById("voc-play-btn").addEventListener("click", () => signer.play());
+    document.getElementById("voc-pause-btn").addEventListener("click", () => signer.pause());
+    document.getElementById("voc-replay-btn").addEventListener("click", () => {
+        signer.setSpeed(1.0);
+        signer.replay();
+    });
+    document.getElementById("voc-slow-btn").addEventListener("click", () => {
+        signer.setSpeed(0.5);
+        signer.replay();
+    });
+    document.getElementById("voc-fs-btn").addEventListener("click", () => signer.toggleFullscreen());
+
+    function selectWord(item) {
+        activeWord = item;
+        document.getElementById("voc-selected-word").textContent = item.word;
+        document.getElementById("voc-meaning-title").textContent = item.isl_meaning;
+        document.getElementById("voc-meta-sub").textContent = `${item.category} • ${item.difficulty} • Gloss: ${item.isl_gloss}`;
+        document.getElementById("voc-explanation").textContent = item.explanation;
+        document.getElementById("voc-steps").innerHTML = item.steps.map((s) => `<li>${window.SignSpeak.escapeHtml(s)}</li>`).join("");
+        document.getElementById("voc-fav-btn").textContent = item.is_favorite ? "★ Favorited" : "☆ Favorite";
+        document.getElementById("voc-learn-btn").textContent = item.learned ? "Learned ✓" : "Mark Learned";
+        document.getElementById("voc-practice-link").href = `/tutor?q=${encodeURIComponent("How do I sign " + item.word + "?")}`;
+
+        signer.loadSign(item.animation_key, true);
+    }
+
+    document.getElementById("voc-fav-btn").addEventListener("click", async () => {
+        if (!activeWord) return;
+        const res = await window.SignSpeak.apiFetch(`/api/vocabulary/${activeWord.id}/toggle-favorite`, { method: "POST" });
+        window.SignSpeak.showToast(res.is_favorite ? "Added to favorites" : "Removed from favorites");
+        loadVocabulary();
+    });
+
+    document.getElementById("voc-learn-btn").addEventListener("click", async () => {
+        if (!activeWord) return;
+        const res = await window.SignSpeak.apiFetch(`/api/vocabulary/${activeWord.id}/learn`, { method: "POST" });
+        window.SignSpeak.showToast(res.message, "success");
+        loadVocabulary();
+    });
+
+    async function loadVocabulary() {
+        const params = new URLSearchParams();
+        const search = document.getElementById("voc-search").value.trim();
+        const cat = document.getElementById("voc-category").value;
+        const diff = document.getElementById("voc-difficulty").value;
+        const fav = document.getElementById("voc-fav-only").checked;
+
+        if (search) params.set("search", search);
+        if (cat) params.set("category", cat);
+        if (diff) params.set("difficulty", diff);
+        if (fav) params.set("favorites", "1");
+
+        const res = await window.SignSpeak.apiFetch(`/api/vocabulary?${params.toString()}`);
+
+        if (!categoriesLoaded) {
+            const catSel = document.getElementById("voc-category");
+            (res.categories || []).forEach((c) => {
+                const opt = document.createElement("option");
+                opt.value = c;
+                opt.textContent = c;
+                catSel.appendChild(opt);
+            });
+            categoriesLoaded = true;
+        }
+
+        if (res.word_of_day) {
+            document.getElementById("wod-banner").textContent = `Word of the Day: ${res.word_of_day.word} (${res.word_of_day.isl_gloss})`;
+        }
+
+        const recentEl = document.getElementById("voc-recent-chips");
+        const recent = res.recently_learned || [];
+        recentEl.innerHTML = recent.length
+            ? recent.map((r) => `<span class="badge badge-success">${window.SignSpeak.escapeHtml(r.word)}</span>`).join("")
+            : `<span class="card-subtitle">Mark words as learned to track them here.</span>`;
+
+        const items = res.vocabulary || [];
+        const grid = document.getElementById("voc-grid");
+        grid.innerHTML = items.length ? items.map((v) => `
+            <div class="card card-interactive vocab-card" data-id="${v.id}" style="cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                    <span class="badge badge-purple">${window.SignSpeak.escapeHtml(v.category)}</span>
+                    <span style="font-size:0.85rem;">${v.is_favorite ? "★" : ""} ${v.learned ? "✓" : ""}</span>
+                </div>
+                <h3 class="card-title">${window.SignSpeak.escapeHtml(v.word)}</h3>
+                <div class="card-subtitle" style="margin-bottom:0.45rem;">${window.SignSpeak.escapeHtml(v.isl_meaning)}</div>
+                <span class="badge badge-blue">${window.SignSpeak.escapeHtml(v.difficulty)}</span>
+            </div>
+        `).join("") : `<div class="card"><p class="card-subtitle">No vocabulary words match your filters.</p></div>`;
+
+        grid.querySelectorAll(".vocab-card").forEach((el) => {
+            el.addEventListener("click", () => {
+                const vid = Number(el.getAttribute("data-id"));
+                const found = items.find((x) => x.id === vid);
+                if (found) selectWord(found);
+            });
+        });
+
+        if (!activeWord && items.length > 0) selectWord(items[0]);
+        else if (activeWord) {
+            const refreshed = items.find((x) => x.id === activeWord.id);
+            if (refreshed) selectWord(refreshed);
+        }
+    }
+
+    ["voc-search", "voc-category", "voc-difficulty", "voc-fav-only"].forEach((id) => {
+        document.getElementById(id).addEventListener("input", loadVocabulary);
+        document.getElementById(id).addEventListener("change", loadVocabulary);
+    });
+
+    await loadVocabulary();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Voice-to-Sign — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Speech to Verified ISL</span>
+            <h1 class="page-title" style="margin-top: 0.35rem;">Voice-to-Sign Translator</h1>
+            <p class="page-subtitle">Speak or type English to match verified Indian Sign Language sentences and vocabulary demonstrations.</p>
+        </div>
+    </div>
+
+    <div class="grid-2" style="align-items: start;">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">Speech &amp; Text Input</h2>
+                <span id="v2s-mic-badge" class="badge badge-blue">Mic Ready</span>
+            </div>
+
+            <div style="display: flex; gap: 0.6rem; margin-bottom: 0.9rem; flex-wrap: wrap;">
+                <button type="button" id="v2s-mic-btn" class="btn btn-primary">&#127908; Capture Speech</button>
+                <button type="button" id="v2s-translate-btn" class="btn btn-secondary">Demonstrate ISL</button>
+            </div>
+
+            <textarea id="v2s-input" class="sentence-box" placeholder="Speak into your microphone or type a phrase (e.g. What is your name?, Hello, I need help, I want some water)..."></textarea>
+
+            <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                <button type="button" id="v2s-copy-btn" class="btn btn-outline btn-sm">Copy Text</button>
+                <button type="button" id="v2s-clear-btn" class="btn btn-danger btn-sm">Clear</button>
+            </div>
+
+            <div class="speech-bubble" id="v2s-result-meta">
+                Verified ISL Gloss and match notes will appear here.
+            </div>
+        </div>
+
+        <div class="card card-glow signer-stage-card">
+            <div class="card-header">
+                <div>
+                    <span class="badge badge-blue">Avatar Two &bull; ISL Demonstration</span>
+                    <h2 class="card-title" id="v2s-signer-caption" style="margin-top: 0.25rem;">Ready</h2>
+                </div>
+                <button type="button" id="v2s-fs-btn" class="btn btn-outline btn-sm">Fullscreen</button>
+            </div>
+
+            <div id="v2s-signer-canvas" class="avatar-stage"></div>
+            <div class="progress-track" style="margin-top: 0.45rem;"><div id="v2s-signer-progress" class="progress-fill"></div></div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.8rem; flex-wrap: wrap; gap: 0.5rem;">
+                <span id="v2s-signer-gloss" class="card-subtitle">ISL Gloss: --</span>
+                <div style="display: flex; gap: 0.45rem;">
+                    <button type="button" id="v2s-play-btn" class="btn btn-primary btn-sm">Play</button>
+                    <button type="button" id="v2s-pause-btn" class="btn btn-secondary btn-sm">Pause</button>
+                    <button type="button" id="v2s-replay-btn" class="btn btn-secondary btn-sm">Replay</button>
+                    <button type="button" id="v2s-slow-btn" class="btn btn-secondary btn-sm">0.5x Slow</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const signer = new window.SignLanguageAvatar("v2s-signer-canvas", {
+        captionId: "v2s-signer-caption",
+        glossId: "v2s-signer-gloss",
+        progressId: "v2s-signer-progress",
+    });
+
+    const inputEl = document.getElementById("v2s-input");
+    const metaBox = document.getElementById("v2s-result-meta");
+    let signQueue = [];
+
+    function playSignSequence(keys) {
+        signQueue = [...keys];
+        if (!signQueue.length) return;
+        signer.loadSign(signQueue, true);
+    }
+
+    async function translateText(fromSpeech = false) {
+        const text = inputEl.value.trim();
+        if (!text) {
+            window.SignSpeak.showToast("Please speak or type a sentence first.", "error");
+            return;
+        }
+        const res = await window.SignSpeak.apiFetch("/api/voice-to-sign", {
+            method: "POST",
+            body: JSON.stringify({ text, from_speech: fromSpeech }),
+        });
+
+        if (res.matched) {
+            metaBox.innerHTML = `
+                <div><strong>ISL Gloss:</strong> ${window.SignSpeak.escapeHtml(res.isl_gloss)}</div>
+                <div style="font-size:0.84rem;margin-top:0.3rem;">${window.SignSpeak.escapeHtml(res.note)}</div>
+                ${res.unmatched_words && res.unmatched_words.length ? `<div style="font-size:0.8rem;color:#fcd34d;margin-top:0.25rem;">Unmatched words (not fabricated): ${window.SignSpeak.escapeHtml(res.unmatched_words.join(", "))}</div>` : ""}
+            `;
+            playSignSequence(res.sign_keys || []);
+        } else {
+            metaBox.innerHTML = `<span style="color:#fcd34d;">${window.SignSpeak.escapeHtml(res.note)}</span>`;
+        }
+    }
+
+    document.getElementById("v2s-translate-btn").addEventListener("click", () => translateText(false));
+    document.getElementById("v2s-play-btn").addEventListener("click", () => signer.play());
+    document.getElementById("v2s-pause-btn").addEventListener("click", () => signer.pause());
+    document.getElementById("v2s-fs-btn").addEventListener("click", () => signer.toggleFullscreen());
+    document.getElementById("v2s-replay-btn").addEventListener("click", () => {
+        signer.setSpeed(1.0);
+        signer.replay();
+    });
+    document.getElementById("v2s-slow-btn").addEventListener("click", () => {
+        signer.setSpeed(0.5);
+        signer.replay();
+    });
+    document.getElementById("v2s-copy-btn").addEventListener("click", async () => {
+        if (!inputEl.value) return;
+        await navigator.clipboard.writeText(inputEl.value).catch(() => {});
+        window.SignSpeak.showToast("Copied text!", "success");
+    });
+    document.getElementById("v2s-clear-btn").addEventListener("click", () => {
+        inputEl.value = "";
+        signQueue = [];
+        metaBox.textContent = "Verified ISL Gloss and match notes will appear here.";
+    });
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById("v2s-mic-btn");
+    const micBadge = document.getElementById("v2s-mic-badge");
+    if (!SpeechRec) {
+        micBtn.disabled = true;
+        micBadge.textContent = "Browser STT Unsupported";
+    } else {
+        micBtn.addEventListener("click", () => {
+            const rec = new SpeechRec();
+            rec.lang = "en-IN";
+            micBadge.className = "badge badge-success";
+            micBadge.textContent = "Listening...";
+            rec.onresult = (e) => {
+                inputEl.value = e.results[0][0].transcript;
+                translateText(true);
+            };
+            rec.onend = () => {
+                micBadge.className = "badge badge-blue";
+                micBadge.textContent = "Mic Ready";
+            };
+            rec.start();
+        });
+    }
+});
+</script>
+{% endblock %}

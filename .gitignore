@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment and local configuration
+.env
+.env.*
+!.env.example
+
+# Logs and runtime files
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Downloaded/generated dataset files
+dataset/*.csv
+dataset/*.parquet
+dataset/train/
+dataset/test/
+
+# Generated training outputs
+model/saved_model/training_curves.png
+model/saved_model/confusion_matrix.png
+model/saved_model/model_report.json

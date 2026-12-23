@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Account Overview</span>
+            <h1 class="page-title" style="margin-top: 0.45rem;">Welcome back, {{ user_name }}</h1>
+            <p class="page-subtitle">Real-time recognition analytics, CNN model metrics, and recent prediction history from MySQL.</p>
+        </div>
+        <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+            <a href="{{ url_for('detection.detection_page') }}" class="btn btn-primary">Start Sign Detection</a>
+            <a href="{{ url_for('history.history_page') }}" class="btn btn-secondary">View Full History</a>
+        </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid-4" style="margin-bottom: 1.5rem;">
+        <div class="card">
+            <div class="kpi-label">Total Predictions</div>
+            <div class="kpi-value" id="kpi-total-predictions">--</div>
+            <div class="card-subtitle">Saved recognitions in MySQL</div>
+        </div>
+        <div class="card">
+            <div class="kpi-label">Average Confidence</div>
+            <div class="kpi-value" id="kpi-avg-conf">--%</div>
+            <div class="card-subtitle">Across saved predictions</div>
+        </div>
+        <div class="card">
+            <div class="kpi-label">Most Recognized Sign</div>
+            <div class="kpi-value" id="kpi-top-sign">&mdash;</div>
+            <div class="card-subtitle" id="kpi-top-sign-sub">No detections yet</div>
+        </div>
+        <div class="card">
+            <div class="kpi-label">CNN Test Accuracy</div>
+            <div class="kpi-value" id="kpi-model-acc">--%</div>
+            <div class="card-subtitle" id="kpi-model-sub">Checking model...</div>
+        </div>
+    </div>
+
+    <!-- Model Information & Recognition Activity -->
+    <div class="grid-2" style="margin-bottom: 1.5rem;">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">CNN Model Information</h2>
+                    <div class="card-subtitle">Actual saved Keras model &amp; evaluation metrics</div>
+                </div>
+                <span id="dash-model-badge" class="badge badge-warning">Checking</span>
+            </div>
+            <div id="dash-model-details" style="display: grid; gap: 0.55rem; font-size: 0.9rem; color: var(--text-secondary);">
+                <p>Loading model status...</p>
+            </div>
+            <div style="margin-top: 1rem;">
+                <a href="{{ url_for('about_page') }}" class="btn btn-outline btn-sm">View Training Curves &amp; Confusion Matrix</a>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Recognition Activity</h2>
+                    <div class="card-subtitle">Recent sign recognition &amp; account events</div>
+                </div>
+                <span class="badge badge-blue">Live Log</span>
+            </div>
+            <div id="dash-activity-list" style="display: grid; gap: 0.55rem; font-size: 0.88rem; color: var(--text-secondary);">
+                <p class="card-subtitle">Loading activity...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Recognition History -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Recent Predictions</h2>
+                <div class="card-subtitle">Latest sign language predictions saved to your account</div>
+            </div>
+            <a href="{{ url_for('history.history_page') }}" class="btn btn-secondary btn-sm">Manage History</a>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Predicted Sign</th>
+                        <th>Confidence</th>
+                        <th>Recognized Text</th>
+                        <th>Date &amp; Time</th>
+                    </tr>
+                </thead>
+                <tbody id="dash-recent-body">
+                    <tr><td colspan="4" class="card-subtitle">Loading recent predictions...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    try {
+        const res = await window.SignSpeak.apiFetch("/api/dashboard/stats");
+        const stats = res.stats || {};
+        const model = res.model_info || {};
+        const recent = res.recent_predictions || [];
+        const activity = res.recent_activity || [];
+
+        document.getElementById("kpi-total-predictions").textContent = stats.total_predictions ?? 0;
+        document.getElementById("kpi-avg-conf").textContent = `${Number(stats.avg_confidence_percent || 0).toFixed(1)}%`;
+        document.getElementById("kpi-top-sign").textContent = stats.top_sign || "—";
+        document.getElementById("kpi-top-sign-sub").textContent = stats.top_sign
+            ? `Predicted ${stats.top_sign_count} time${stats.top_sign_count === 1 ? "" : "s"}`
+            : "Start detecting to track your top sign";
+
+        const badge = document.getElementById("dash-model-badge");
+        const details = document.getElementById("dash-model-details");
+        if (model.loaded) {
+            badge.className = "badge badge-success";
+            badge.textContent = "Loaded";
+            document.getElementById("kpi-model-acc").textContent = model.test_accuracy != null
+                ? `${(model.test_accuracy * 100).toFixed(1)}%`
+                : "Ready";
+            document.getElementById("kpi-model-sub").textContent = `${model.num_classes || 26} classes (${model.image_size}x${model.image_size})`;
+            details.innerHTML = `
+                <div><strong>Dataset:</strong> ${window.SignSpeak.escapeHtml(model.dataset_name || "ASL Alphabet")}</div>
+                <div><strong>Classes (${model.num_classes}):</strong> ${window.SignSpeak.escapeHtml((model.classes || []).join(", "))}</div>
+                <div><strong>Train Accuracy:</strong> ${model.train_accuracy != null ? (model.train_accuracy * 100).toFixed(2) + "%" : "N/A"} &bull; <strong>Val:</strong> ${model.val_accuracy != null ? (model.val_accuracy * 100).toFixed(2) + "%" : "N/A"}</div>
+                <div><strong>Test Accuracy:</strong> ${model.test_accuracy != null ? (model.test_accuracy * 100).toFixed(2) + "%" : "N/A"} &bull; <strong>Epochs:</strong> ${model.epochs_trained ?? "N/A"}</div>
+            `;
+        } else {
+            badge.className = "badge badge-danger";
+            badge.textContent = "Missing";
+            document.getElementById("kpi-model-acc").textContent = "N/A";
+            document.getElementById("kpi-model-sub").textContent = "Model file not loaded";
+            details.innerHTML = `<p style="color:#fca5a5;">${window.SignSpeak.escapeHtml(model.error || "Trained model not found.")}</p>`;
+        }
+
+        const actEl = document.getElementById("dash-activity-list");
+        actEl.innerHTML = activity.length
+            ? activity.map((a) => `
+                <div style="display:flex;justify-content:space-between;gap:0.75rem;padding:0.5rem 0.7rem;border-radius:10px;background:var(--bg-secondary);border:1px solid var(--border-subtle);">
+                    <span class="badge badge-purple">${window.SignSpeak.escapeHtml(a.activity_type)}</span>
+                    <span style="color:var(--text-muted);font-size:0.8rem;">${window.SignSpeak.escapeHtml(a.activity_time)}</span>
+                </div>
+            `).join("")
+            : `<p class="card-subtitle">No recent activity logged yet.</p>`;
+
+        const tbody = document.getElementById("dash-recent-body");
+        tbody.innerHTML = recent.length
+            ? recent.map((r) => `
+                <tr>
+                    <td><span class="badge badge-blue">${window.SignSpeak.escapeHtml(r.predicted_sign)}</span></td>
+                    <td>${Number(r.confidence_percent).toFixed(1)}%</td>
+                    <td>${window.SignSpeak.escapeHtml(r.recognized_text)}</td>
+                    <td style="color:var(--text-muted);">${window.SignSpeak.escapeHtml(r.created_at)}</td>
+                </tr>
+            `).join("")
+            : `<tr><td colspan="4" class="card-subtitle">No predictions recorded yet. Open Live Detection to begin!</td></tr>`;
+    } catch (err) {
+        window.SignSpeak.showToast(err.message || "Failed to load dashboard statistics.", "error");
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}AI Practice Teacher — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-purple">Interactive Webcam Coaching</span>
+            <h1 class="page-title" style="margin-top: 0.35rem;">AI Practice Teacher</h1>
+            <p class="page-subtitle">Watch Avatar Two demonstrate, perform the sign on webcam, and receive real MediaPipe + CNN feedback.</p>
+        </div>
+        <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+            <select id="prac-type" class="form-control" style="width: auto;">
+                <option value="alphabet">Alphabet (CNN A&ndash;Z)</option>
+                <option value="word">ISL Vocabulary Word</option>
+                <option value="sentence">ISL Sentence</option>
+            </select>
+            <select id="prac-target" class="form-control" style="width: auto; min-width: 170px;"></select>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 1.5rem;">
+        <!-- Left: Avatar Two Reference Demonstration + Avatar One Coach -->
+        <div style="display: grid; gap: 1.25rem;">
+            <div class="card card-glow signer-stage-card">
+                <div class="card-header">
+                    <div>
+                        <span class="badge badge-blue">Reference Demonstration</span>
+                        <h2 class="card-title" id="prac-demo-title" style="margin-top: 0.25rem;">Target Sign</h2>
+                    </div>
+                    <button type="button" id="prac-replay-btn" class="btn btn-secondary btn-sm">Replay Demo</button>
+                </div>
+                <div id="prac-signer-canvas" class="avatar-stage" style="height: 250px;"></div>
+                <div id="prac-signer-gloss" class="card-subtitle" style="margin-top: 0.5rem;">ISL Gloss: --</div>
+            </div>
+
+            <div class="card avatar-assistant-card">
+                <div class="card-header" style="margin-bottom: 0.65rem;">
+                    <span class="badge badge-purple">AI Practice Coach (Avatar One)</span>
+                    <span id="prac-assistant-state" class="badge badge-blue">Idle</span>
+                </div>
+                <div style="display: grid; grid-template-columns: 120px 1fr; gap: 0.9rem; align-items: center;">
+                    <div id="prac-assistant-canvas" class="avatar-stage" style="height: 130px;"></div>
+                    <div class="speech-bubble" id="prac-assistant-speech">
+                        Select a sign, click Start Camera, and check your pose!
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Webcam & Real Feedback -->
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Your Webcam Practice</h2>
+                    <div class="card-subtitle">Real MediaPipe handshape &amp; CNN evaluation</div>
+                </div>
+                <span id="prac-cam-badge" class="badge badge-blue">Camera Off</span>
+            </div>
+
+            <div class="webcam-frame" style="margin-bottom: 0.9rem;">
+                <span id="prac-overlay" class="webcam-overlay-pill">Idle</span>
+                <video id="prac-video" autoplay playsinline muted style="display: none;"></video>
+                <div id="prac-placeholder" class="webcam-placeholder">
+                    <p style="font-weight: 600;">Click Start Camera to practice</p>
+                </div>
+            </div>
+            <canvas id="prac-canvas" style="display: none;"></canvas>
+
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                <button type="button" id="prac-start-cam" class="btn btn-primary btn-sm">Start Camera</button>
+                <button type="button" id="prac-stop-cam" class="btn btn-danger btn-sm" disabled>Stop Camera</button>
+                <button type="button" id="prac-check-btn" class="btn btn-success btn-sm" disabled>Check My Sign</button>
+                <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; cursor: pointer;">
+                    <input type="checkbox" id="prac-auto-check"> Live Auto-Feedback
+                </label>
+            </div>
+
+            <div class="hand-preview-row" style="margin-bottom: 0.85rem;">
+                <div class="hand-preview-box" id="prac-roi-box"><span>No Hand</span></div>
+                <div>
+                    <div style="display: flex; justify-content: space-between;">
+                        <span class="card-subtitle">Match Score</span>
+                        <strong id="prac-score-txt">0%</strong>
+                    </div>
+                    <div class="progress-track" style="margin-bottom: 0.5rem;"><div id="prac-score-bar" class="progress-fill"></div></div>
+                    <div id="prac-feedback-txt" style="font-size: 0.88rem; color: var(--text-primary);">Waiting for your attempt...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Recent Practice Results</h2>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead><tr><th>Target</th><th>Detected</th><th>Score</th><th>Feedback</th><th>Time</th></tr></thead>
+                <tbody id="prac-history-body"><tr><td colspan="5" class="card-subtitle">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const signer = new window.SignLanguageAvatar("prac-signer-canvas", {
+        captionId: "prac-demo-title",
+        glossId: "prac-signer-gloss",
+    });
+    const assistant = new window.AssistantAvatar("prac-assistant-canvas", {
+        speechBubbleId: "prac-assistant-speech",
+        stateBadgeId: "prac-assistant-state",
+        muted: true,
+        autoGreet: false,
+    });
+
+    const typeSel = document.getElementById("prac-type");
+    const targetSel = document.getElementById("prac-target");
+    const videoEl = document.getElementById("prac-video");
+    const canvasEl = document.getElementById("prac-canvas");
+    const webcam = new window.WebcamManager(videoEl, canvasEl);
+    let sessionId = null;
+    let autoTimer = null;
+    let busy = false;
+
+    const ALPHABETS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const WORDS = ["hello", "namaste", "thank_you", "please", "sorry", "help", "water", "home", "book"];
+    const SENTENCES = ["what_is_your_name", "how_are_you", "i_am_fine", "i_need_help", "i_want_some_water"];
+
+    function populateTargets(preselect = null) {
+        const t = typeSel.value;
+        const list = t === "alphabet" ? ALPHABETS : (t === "word" ? WORDS : SENTENCES);
+        targetSel.innerHTML = list.map((v) => `<option value="${v}">${v.replaceAll("_", " ").toUpperCase()}</option>`).join("");
+        if (preselect && list.includes(preselect)) targetSel.value = preselect;
+        sessionId = null;
+        signer.loadSign(targetSel.value, true);
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("type")) typeSel.value = urlParams.get("type");
+    populateTargets(urlParams.get("target"));
+
+    typeSel.addEventListener("change", () => populateTargets());
+    targetSel.addEventListener("change", () => {
+        sessionId = null;
+        signer.loadSign(targetSel.value, true);
+    });
+    document.getElementById("prac-replay-btn").addEventListener("click", () => signer.replay());
+
+    async function loadHistory() {
+        try {
+            const res = await window.SignSpeak.apiFetch("/api/practice/history");
+            const rows = res.history || [];
+            document.getElementById("prac-history-body").innerHTML = rows.length
+                ? rows.map((r) => `
+                    <tr>
+                        <td><span class="badge badge-purple">${window.SignSpeak.escapeHtml(r.target_label)}</span></td>
+                        <td>${window.SignSpeak.escapeHtml(r.predicted_label || "—")}</td>
+                        <td>${r.match_score}%</td>
+                        <td>${window.SignSpeak.escapeHtml(r.feedback_text)}</td>
+                        <td style="color:var(--text-muted);">${window.SignSpeak.escapeHtml(r.created_at)}</td>
+                    </tr>
+                `).join("")
+                : `<tr><td colspan="5" class="card-subtitle">No practice attempts yet.</td></tr>`;
+        } catch (_) {}
+    }
+
+    async function evaluateFrame() {
+        if (!webcam.isRunning || busy) return;
+        const img = webcam.captureFrameDataUrl(0.82);
+        if (!img) return;
+        busy = true;
+        try {
+            const res = await window.SignSpeak.apiFetch("/api/practice/evaluate", {
+                method: "POST",
+                body: JSON.stringify({
+                    image: img,
+                    target_type: typeSel.value,
+                    target_label: targetSel.value,
+                    session_id: sessionId,
+                }),
+            });
+            sessionId = res.session_id;
+            document.getElementById("prac-score-txt").textContent = `${res.match_score}%`;
+            document.getElementById("prac-score-bar").style.width = `${res.match_score}%`;
+            document.getElementById("prac-feedback-txt").textContent = res.feedback;
+            document.getElementById("prac-overlay").textContent = res.hand_detected ? `Detected: ${res.predicted_label || "Hand"}` : "No Hand";
+            if (res.hand_preview) {
+                document.getElementById("prac-roi-box").innerHTML = `<img src="${res.hand_preview}" alt="Hand ROI">`;
+            }
+            assistant.setSpeechText(res.feedback);
+            assistant.setState(res.match_score >= 75 ? "Celebrating" : (res.hand_detected ? "Explaining" : "Thinking"));
+            loadHistory();
+        } catch (err) {
+            document.getElementById("prac-feedback-txt").textContent = err.message;
+        } finally {
+            busy = false;
+        }
+    }
+
+    document.getElementById("prac-start-cam").addEventListener("click", async () => {
+        try {
+            await webcam.start();
+            videoEl.style.display = "block";
+            document.getElementById("prac-placeholder").style.display = "none";
+            document.getElementById("prac-start-cam").disabled = true;
+            document.getElementById("prac-stop-cam").disabled = false;
+            document.getElementById("prac-check-btn").disabled = false;
+            document.getElementById("prac-cam-badge").className = "badge badge-success";
+            document.getElementById("prac-cam-badge").textContent = "Camera Live";
+        } catch (err) {
+            window.SignSpeak.showToast(err.message, "error");
+        }
+    });
+
+    function stopCam() {
+        if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+        webcam.stop();
+        videoEl.style.display = "none";
+        document.getElementById("prac-placeholder").style.display = "block";
+        document.getElementById("prac-start-cam").disabled = false;
+        document.getElementById("prac-stop-cam").disabled = true;
+        document.getElementById("prac-check-btn").disabled = true;
+        document.getElementById("prac-cam-badge").className = "badge badge-blue";
+        document.getElementById("prac-cam-badge").textContent = "Camera Off";
+    }
+    document.getElementById("prac-stop-cam").addEventListener("click", stopCam);
+    document.getElementById("prac-check-btn").addEventListener("click", evaluateFrame);
+    document.getElementById("prac-auto-check").addEventListener("change", (e) => {
+        if (e.target.checked && webcam.isRunning) {
+            autoTimer = setInterval(evaluateFrame, 1200);
+        } else if (autoTimer) {
+            clearInterval(autoTimer);
+            autoTimer = null;
+        }
+    });
+
+    window.addEventListener("beforeunload", stopCam);
+    await loadHistory();
+});
+</script>
+{% endblock %}

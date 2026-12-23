@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Create Account — SignSpeak AI{% endblock %}
+
+{% block public_content %}
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <span class="badge badge-purple" style="margin-bottom: 0.85rem;">Get Started</span>
+        <h1 class="page-title" style="margin-bottom: 0.35rem;">Create Your Account</h1>
+        <p class="page-subtitle" style="margin-bottom: 1.5rem;">Start recognizing sign language in real time.</p>
+
+        <div id="register-alert" class="alert alert-error" role="alert"></div>
+
+        <form id="register-form" novalidate>
+            <div class="form-group">
+                <label class="form-label" for="register-name">Full Name</label>
+                <input class="form-control" type="text" id="register-name" name="name" placeholder="Jane Doe" required minlength="2" maxlength="100" autocomplete="name">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="register-email">Email Address</label>
+                <input class="form-control" type="email" id="register-email" name="email" placeholder="you@example.com" required autocomplete="email">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="register-password">Password</label>
+                <input class="form-control" type="password" id="register-password" name="password" placeholder="Minimum 6 characters" required minlength="6" autocomplete="new-password">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="register-confirm">Confirm Password</label>
+                <input class="form-control" type="password" id="register-confirm" name="confirm_password" placeholder="Re-enter password" required minlength="6" autocomplete="new-password">
+            </div>
+
+            <button type="submit" id="register-submit" class="btn btn-primary" style="width: 100%; margin-top: 0.4rem;">
+                Create Account
+            </button>
+        </form>
+
+        <p style="text-align: center; margin-top: 1.35rem; color: var(--text-muted); font-size: 0.9rem;">
+            Already have an account?
+            <a href="{{ url_for('auth.login_page') }}" style="color: var(--accent-blue); font-weight: 600;">Sign in</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("register-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertBox = document.getElementById("register-alert");
+    const submitBtn = document.getElementById("register-submit");
+    alertBox.className = "alert alert-error";
+    alertBox.textContent = "";
+
+    const name = document.getElementById("register-name").value.trim();
+    const email = document.getElementById("register-email").value.trim();
+    const password = document.getElementById("register-password").value;
+    const confirmPassword = document.getElementById("register-confirm").value;
+
+    if (name.length < 2) {
+        alertBox.textContent = "Full name must be at least 2 characters.";
+        alertBox.classList.add("show");
+        return;
+    }
+    if (password.length < 6) {
+        alertBox.textContent = "Password must be at least 6 characters.";
+        alertBox.classList.add("show");
+        return;
+    }
+    if (password !== confirmPassword) {
+        alertBox.textContent = "Passwords do not match.";
+        alertBox.classList.add("show");
+        return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating account...";
+
+    try {
+        await window.SignSpeak.apiFetch("/api/register", {
+            method: "POST",
+            body: JSON.stringify({ name, email, password, confirm_password: confirmPassword }),
+        });
+        window.location.href = "/dashboard";
+    } catch (err) {
+        alertBox.textContent = err.message || "Registration failed.";
+        alertBox.classList.add("show");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Create Account";
+    }
+});
+</script>
+{% endblock %}

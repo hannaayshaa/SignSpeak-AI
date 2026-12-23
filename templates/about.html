@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}About &amp; CNN Architecture — SignSpeak AI{% endblock %}
+
+{% block public_content %}{{ self.content() }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-blue">Architecture &amp; Model Report</span>
+            <h1 class="page-title" style="margin-top: 0.5rem;">About SignSpeak AI</h1>
+            <p class="page-subtitle">Real-time sign language recognition powered by MediaPipe, OpenCV, and a trained Keras CNN.</p>
+        </div>
+        <a href="{{ url_for('detection.detection_page') if is_authenticated else url_for('auth.register_page') }}" class="btn btn-primary">
+            {{ "Open Live Detector" if is_authenticated else "Get Started" }}
+        </a>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 1.5rem;">
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom: 0.75rem;">CNN Pipeline Overview</h2>
+            <p class="card-subtitle" style="margin-bottom: 0.85rem;">
+                Each webcam frame is processed through MediaPipe hand detection to locate 21 hand landmarks. The cropped
+                hand bounding box is resized to <strong>64&times;64</strong> pixels, normalized to <code>[0, 1]</code>,
+                and classified by a multi-layer Convolutional Neural Network saved in <code>.keras</code> format.
+            </p>
+            <ul style="padding-left: 1.25rem; color: var(--text-secondary); display: grid; gap: 0.45rem; font-size: 0.92rem;">
+                <li>Input Layer: 64&times;64 normalized hand image tensor</li>
+                <li>Feature Extraction: Stacked Conv2D (ReLU) + BatchNormalization + MaxPooling2D blocks</li>
+                <li>Classifier Head: Flatten + Dense (ReLU) + Dropout regularization + Softmax output</li>
+                <li>Optimization: Adam optimizer, categorical cross-entropy, EarlyStopping &amp; ModelCheckpoint</li>
+            </ul>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">Live Model Status &amp; Actual Metrics</h2>
+                <span id="about-model-badge" class="badge badge-warning">Checking...</span>
+            </div>
+            <div id="about-model-metrics" style="display: grid; gap: 0.65rem; font-size: 0.92rem; color: var(--text-secondary);">
+                <p>Loading model status from <code>/api/model-status</code>...</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 3rem;">
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom: 0.75rem;">Training Accuracy &amp; Loss Curves</h2>
+            <p class="card-subtitle" style="margin-bottom: 0.85rem;">Generated directly from actual model training runs.</p>
+            <img src="{{ url_for('static', filename='images/training_curves.png') }}"
+                 alt="Training and validation accuracy and loss curves"
+                 style="border-radius: 12px; border: 1px solid var(--border-subtle);"
+                 onerror="this.style.display='none'; document.getElementById('curves-fallback').style.display='block';">
+            <p id="curves-fallback" class="card-subtitle" style="display: none;">
+                Training plots will appear here once <code>python model/train_model.py</code> completes.
+            </p>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom: 0.75rem;">Test Set Confusion Matrix</h2>
+            <p class="card-subtitle" style="margin-bottom: 0.85rem;">Evaluated on held-out test samples.</p>
+            <img src="{{ url_for('static', filename='images/confusion_matrix.png') }}"
+                 alt="Confusion matrix on test dataset"
+                 style="border-radius: 12px; border: 1px solid var(--border-subtle);"
+                 onerror="this.style.display='none'; document.getElementById('cm-fallback').style.display='block';">
+            <p id="cm-fallback" class="card-subtitle" style="display: none;">
+                Confusion matrix will appear here once <code>python model/evaluate_model.py</code> completes.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const badge = document.getElementById("about-model-badge");
+    const container = document.getElementById("about-model-metrics");
+    try {
+        const res = await window.SignSpeak.apiFetch("/api/model-status");
+        const m = res.model || {};
+        if (m.loaded) {
+            badge.className = "badge badge-success";
+            badge.textContent = "Model Ready";
+            container.innerHTML = `
+                <div><strong>Dataset:</strong> ${window.SignSpeak.escapeHtml(m.dataset_name || "ASL Alphabet")}</div>
+                <div><strong>Classes (${m.num_classes || 0}):</strong> ${window.SignSpeak.escapeHtml((m.classes || []).join(", "))}</div>
+                <div><strong>Input Shape:</strong> ${m.image_size} &times; ${m.image_size} (${window.SignSpeak.escapeHtml(m.color_mode)})</div>
+                <div><strong>Actual Training Accuracy:</strong> ${m.train_accuracy != null ? (m.train_accuracy * 100).toFixed(2) + "%" : "N/A"}</div>
+                <div><strong>Actual Validation Accuracy:</strong> ${m.val_accuracy != null ? (m.val_accuracy * 100).toFixed(2) + "%" : "N/A"}</div>
+                <div><strong>Actual Test Accuracy:</strong> ${m.test_accuracy != null ? (m.test_accuracy * 100).toFixed(2) + "%" : "N/A"}</div>
+                <div><strong>Epochs Trained:</strong> ${m.epochs_trained ?? "N/A"}</div>
+            `;
+        } else {
+            badge.className = "badge badge-danger";
+            badge.textContent = "Not Loaded";
+            container.innerHTML = `<p style="color: #fca5a5;">${window.SignSpeak.escapeHtml(m.error || "Model not trained yet.")}</p>`;
+        }
+    } catch (err) {
+        badge.className = "badge badge-danger";
+        badge.textContent = "Error";
+        container.innerHTML = `<p style="color: #fca5a5;">${window.SignSpeak.escapeHtml(err.message)}</p>`;
+    }
+});
+</script>
+{% endblock %}

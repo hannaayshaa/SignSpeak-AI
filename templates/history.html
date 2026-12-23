@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Prediction History — SignSpeak AI{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 3rem;">
+    <div class="page-header">
+        <div>
+            <span class="badge badge-blue">Personal Records</span>
+            <h1 class="page-title" style="margin-top: 0.45rem;">Prediction History</h1>
+            <p class="page-subtitle">Search, filter by date, and manage your saved sign language recognitions.</p>
+        </div>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <a href="{{ url_for('detection.detection_page') }}" class="btn btn-primary btn-sm">New Detection</a>
+            <button type="button" id="clear-history-btn" class="btn btn-danger btn-sm">Clear All History</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="filter-bar">
+            <input type="search" id="history-search" class="form-control search-input" placeholder="Search by predicted alphabet or recognized text...">
+            <input type="date" id="history-date" class="form-control" style="width: auto; min-width: 170px;">
+            <button type="button" id="history-filter-btn" class="btn btn-secondary">Apply Filters</button>
+            <button type="button" id="history-reset-btn" class="btn btn-outline">Reset</button>
+        </div>
+
+        <div id="history-count-label" class="card-subtitle" style="margin-bottom: 0.9rem;">Loading records...</div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Alphabet / Sign</th>
+                        <th>Confidence</th>
+                        <th>Recognized Text</th>
+                        <th>Date &amp; Time</th>
+                        <th style="text-align: right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="history-table-body">
+                    <tr><td colspan="5" class="card-subtitle">Loading history...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    const searchInput = document.getElementById("history-search");
+    const dateInput = document.getElementById("history-date");
+    const filterBtn = document.getElementById("history-filter-btn");
+    const resetBtn = document.getElementById("history-reset-btn");
+    const clearBtn = document.getElementById("clear-history-btn");
+    const tbody = document.getElementById("history-table-body");
+    const countLabel = document.getElementById("history-count-label");
+
+    async function loadHistory() {
+        const params = new URLSearchParams();
+        if (searchInput.value.trim()) {
+            params.set("search", searchInput.value.trim());
+        }
+        if (dateInput.value) {
+            params.set("date", dateInput.value);
+        }
+
+        const queryStr = params.toString() ? `?${params.toString()}` : "";
+        try {
+            const res = await window.SignSpeak.apiFetch(`/api/history${queryStr}`);
+            const records = res.records || [];
+            countLabel.textContent = `Showing ${records.length} record${records.length === 1 ? "" : "s"}`;
+
+            if (records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="card-subtitle">No prediction history records match your filter.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = records
+                .map(
+                    (r) => `
+                    <tr data-record-id="${r.id}">
+                        <td><span class="badge badge-blue">${window.SignSpeak.escapeHtml(r.predicted_sign)}</span></td>
+                        <td>${Number(r.confidence_percent).toFixed(1)}%</td>
+                        <td>${window.SignSpeak.escapeHtml(r.recognized_text)}</td>
+                        <td style="color: var(--text-muted);">${window.SignSpeak.escapeHtml(r.created_at)}</td>
+                        <td style="text-align: right;">
+                            <button type="button" class="btn btn-danger btn-sm delete-record-btn" data-id="${r.id}">Delete</button>
+                        </td>
+                    </tr>
+                `
+                )
+                .join("");
+        } catch (err) {
+            window.SignSpeak.showToast(err.message || "Failed to load history.", "error");
+        }
+    }
+
+    tbody.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".delete-record-btn");
+        if (!btn) return;
+        const id = btn.getAttribute("data-id");
+        btn.disabled = true;
+
+        try {
+            await window.SignSpeak.apiFetch(`/api/history/${id}`, { method: "DELETE" });
+            window.SignSpeak.showToast("Prediction record deleted.", "success");
+            loadHistory();
+        } catch (err) {
+            btn.disabled = false;
+            window.SignSpeak.showToast(err.message || "Failed to delete record.", "error");
+        }
+    });
+
+    clearBtn.addEventListener("click", async () => {
+        const confirmed = window.confirm("Are you sure you want to permanently clear all your prediction history?");
+        if (!confirmed) return;
+
+        try {
+            const res = await window.SignSpeak.apiFetch("/api/history/clear", { method: "DELETE" });
+            window.SignSpeak.showToast(`Cleared ${res.deleted_count ?? 0} records.`, "success");
+            loadHistory();
+        } catch (err) {
+            window.SignSpeak.showToast(err.message || "Failed to clear history.", "error");
+        }
+    });
+
+    filterBtn.addEventListener("click", loadHistory);
+    searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") loadHistory();
+    });
+    dateInput.addEventListener("change", loadHistory);
+    resetBtn.addEventListener("click", () => {
+        searchInput.value = "";
+        dateInput.value = "";
+        loadHistory();
+    });
+
+    document.addEventListener("DOMContentLoaded", loadHistory);
+})();
+</script>
+{% endblock %}
